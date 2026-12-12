@@ -1,0 +1,33 @@
+dashboard/index.html
+  s_9b062db8d8b671::t_dc077bc914fbf1 830,1691,1737-1740,1743-1744,1765,2017,2062-2063,2069,2082,2122-2123,2125,2136-2137,2139,2143-2144,2146,2169,2177,2186-2187,2190,2193,2195,2203,2261,2267,2295,2313-2315,2317-2318,2321,2323-2324,2421,2430,2439,2441,2569,2573-2575,2597,2604-2612,2632,2634,2674-2677,4179,4191,4203,4205,4519
+dashboard/operations-manual.html
+  s_9b062db8d8b671::t_3025592e4ae939 347-356,487,489,493,495,499,504-507,510-513
+dashboard/preview-enhanced.html
+  s_9b062db8d8b671::t_47f6621b779c75 1374,1452,1498-1501,1504-1505,1526,1769,1814-1815,1821,1834,1909,1917,1926-1927,1930,1933,1935,1943,2007,2032,2035,2053-2055,2057,2060-2061,2158,2167,2176,2178,2306,2310-2312,2334,2342-2369,2371,2378-2380,2383-2384,3447,3459,3471,3473
+docs/icf-architecture-diagram.html
+  s_9b062db8d8b671::t_83c6dc27eeeba4 207-209,212-214
+docs/ironbots-architecture-diagram.html
+  s_9b062db8d8b671::t_8ff4d5aad06648 122,167-168,174,187
+docs/ironbots-autonomous-agent-pipeline.md
+  s_9b062db8d8b671::t_69d23f2e36b246 110-115
+test/gateway.test.mjs
+  s_9b062db8d8b671::t_dbcc917a7e770e 371-384
+test/toolforge-skill-command.test.mjs
+  s_9b062db8d8b671::t_24306d702abe94 309
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8b811b0e6a872bac984512c8bb40887547f00abd",
+  "prompts": {},
+  "sessions": {
+    "s_9b062db8d8b671": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "70e16b4b-ec24-4d99-a27b-1b27335de2b2",
+        "model": "auto"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
