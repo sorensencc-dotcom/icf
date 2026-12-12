@@ -107,7 +107,12 @@ All background automation bots added to the `\Ironbots\` fleet must adhere to th
 | **Daemon-Healer** | `scripts/daemon-healer-bot.mjs` | Every 15 Minutes | `\Ironbots\` | `_status-feed/daemon_health.json` |
 | **IronLedger-Sentinel** | `scripts/ironledger-sentinel-bot.mjs` | Every 15 Minutes | `\Ironbots\` | `_status-feed/ironledger_health.json` |
 | **CI-Watchdog** | `scripts/ci-watchdog-bot.mjs` | Daily 06:00 AM | `\Ironbots\` | `_status-feed/ci_alerts.json` |
-| **IronBot Task Monitor** | `C:/dev/kb-sync/scripts/ironbot/ironbot-task-monitor.ps1` | Every 4 Hours | `\IronBot\` | `C:/dev/kb-sync/docs/audit/ironbot/` |
+| **Ironbots-Reporter** | `scripts/ironbots-daily-reporter.mjs` | Daily 06:30 AM | `\Ironbots\` | `_status-feed/ironbots_daily_report.json` |
+| **Storage-Pruner** | `scripts/storage-pruner-bot.mjs` | Weekly Sat 03:30 AM | `\Ironbots\` | `_status-feed/storage_pruner_status.json` |
+| **TRM-Drive-Sync** | `kb-sync/scripts/schedule-task-wrapper-TRM-Drive-Sync.ps1` | Every 4 Hours | `\Ironbots\` | `_status-feed/trm_ingress_status.json` |
+| **IronBot Task Monitor** | `C:/dev/kb-sync/scripts/ironbot/ironbot-task-monitor.ps1` | Every 4 Hours | `\Ironbots\` | `C:/dev/kb-sync/docs/audit/ironbot/` |
+
+> **Single-Source Manifest & NSSM Services**: All 50 managed Windows Scheduled Tasks are defined in `C:\dev\toolforge\scripts\scheduled-tasks-manifest.json` and reconciled via `C:\dev\toolforge\scripts\reconcile-scheduled-tasks.ps1`. Long-running daemons (`KB-Sync-Dashboard-Server` and 6 `SigilStack_*` services) run as NSSM Windows Services managed by `C:\dev\toolforge\scripts\install-daemon-services.ps1`.
 
 > **IronBot Task Monitor** monitors all `\KB-SYNC\`, `\CIC\`, `\TRM\`, and `\CastIronCharlie\` scheduled tasks, runs deterministic self-healing playbooks on failures (stale lock release, git state repair, auth refresh), replays downstream DAG-dependent tasks on successful recovery, and emits structured JSON audit logs + Slack alerts.
 

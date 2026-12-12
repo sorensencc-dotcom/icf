@@ -119,7 +119,7 @@
     <text x="50" y="120" font-family="'Geist Mono', monospace" font-size="11" fill="#c4501a">LogonType: S4U (Unattended)</text>
     <text x="50" y="140" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#2c2420">• Runs whether logged in or not</text>
     <text x="50" y="160" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#2c2420">• No password stored</text>
-    <text x="50" y="180" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#5c5349">• Standard for all fleet bots</text>
+    <text x="50" y="180" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#5c5349">• Manifest: scheduled-tasks-manifest.json</text>
 
     <!-- Node 2: CLI / On-Demand Trigger -->
     <rect x="35" y="220" width="250" height="85" rx="3" fill="#f2ece2" stroke="#2c2420" stroke-width="2" />
@@ -164,14 +164,14 @@
     <rect x="335" y="320" width="360" height="24" fill="#c4501a" />
     <text x="345" y="337" font-family="'Barlow Condensed', sans-serif" font-weight="700" font-size="13" fill="#f2ece2" letter-spacing="1">DAEMON-HEALER (EVERY 15 MIN)</text>
     <text x="345" y="362" font-family="'Playfair Display', serif" font-weight="700" font-size="15" fill="#2c2420">daemon-healer-bot.mjs</text>
-    <text x="345" y="382" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#2c2420">• Probes port 8080 &amp; detects 404 / path scoping errors</text>
-    <text x="345" y="400" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#5c5349">• Auto-kills stale PIDs &amp; restarts server from C:\dev</text>
+    <text x="345" y="382" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#2c2420">• Probes :8080, :8791, :5173 &amp; 7 NSSM Services</text>
+    <text x="345" y="400" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#5c5349">• Auto-kills stale PIDs &amp; heals dead listeners</text>
     <text x="345" y="418" font-family="'Geist Mono', monospace" font-size="11" fill="#c4501a">Output: _status-feed/daemon_health.json</text>
 
     <!-- Bot 4: CI-Watchdog -->
     <rect x="335" y="445" width="360" height="110" rx="3" fill="#f2ece2" stroke="#2c2420" stroke-width="2" />
     <rect x="335" y="445" width="360" height="24" fill="#2c2420" />
-    <text x="345" y="462" font-family="'Barlow Condensed', sans-serif" font-weight="700" font-size="13" fill="#f2ece2" letter-spacing="1">CI-WATCHDOG (HOURLY / 06:00 AM)</text>
+    <text x="345" y="462" font-family="'Barlow Condensed', sans-serif" font-weight="700" font-size="13" fill="#f2ece2" letter-spacing="1">CI-WATCHDOG (DAILY 06:00 AM)</text>
     <text x="345" y="487" font-family="'Playfair Display', serif" font-weight="700" font-size="15" fill="#2c2420">ci-watchdog-bot.mjs</text>
     <text x="345" y="507" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#2c2420">• Polls gh run list for GitHub Actions CI failures</text>
     <text x="345" y="525" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#5c5349">• Extracts policy errors &amp; generates instant briefing</text>
@@ -184,7 +184,7 @@
     <text x="760" y="138" font-family="'Geist Mono', monospace" font-size="11" fill="#c4501a">_status-feed/trm_bot_report.json</text>
     <text x="760" y="156" font-family="'Geist Mono', monospace" font-size="11" fill="#c4501a">_status-feed/daemon_health.json</text>
     <text x="760" y="174" font-family="'Geist Mono', monospace" font-size="11" fill="#c4501a">_status-feed/ci_alerts.json</text>
-    <text x="760" y="194" font-family="'Barlow Condensed', sans-serif" font-size="12" fill="#5c5349">Structured JSON artifacts for instant inspection</text>
+    <text x="760" y="194" font-family="'Barlow Condensed', sans-serif" font-size="12" fill="#5c5349">Aggregated by Ironbots-Reporter (06:30 AM)</text>
 
     <rect x="745" y="225" width="280" height="115" rx="3" fill="#f2ece2" stroke="#2c2420" stroke-width="2" />
     <text x="760" y="253" font-family="'Playfair Display', serif" font-weight="700" font-size="16" fill="#2c2420">Wiki &amp; Knowledge Base</text>

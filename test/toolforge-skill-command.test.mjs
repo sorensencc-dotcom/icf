@@ -306,7 +306,7 @@ test('every dashboard copy handler keeps command text outside JavaScript literal
       assert.equal(handler, 'copyCommand(this.dataset.copyCommand)', file);
       assert.doesNotThrow(() => new Function(handler));
     }
-    assert.ok(html.includes("data-copy-command=\"Start-ScheduledTask -TaskName 'TRM-Notebooklm-Mine' -TaskPath '\\TRM\\'\""));
+    assert.ok(html.includes("data-copy-command=\"Start-ScheduledTask -TaskName 'KB-Sync-Catchup' -TaskPath '\\KB-SYNC\\'\""));
     assert.ok(html.includes("npm --prefix 'C:\\\\dev\\\\icf' run bot:report"));
     assert.ok(!html.includes("npmCmd: 'npm run"));
     assert.ok(html.includes('kb-sync\\schemas\\kb_sync_trm_architecture.md'));

@@ -204,14 +204,14 @@
       <rect x="760" y="440" width="300" height="28" fill="#c4501a" />
       <text x="776" y="459" font-family="'Barlow Condensed', sans-serif" font-weight="700" font-size="13" fill="#fff" letter-spacing="2">SUBSYSTEM 4: DAEMON &amp; WATCHDOG</text>
 
-      <text x="780" y="492" font-family="'Playfair Display', serif" font-weight="700" font-size="16" fill="#2c2420">Windows Process Supervisor</text>
-      <text x="780" y="515" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#5c5349">ensure-dashboard-server.ps1</text>
-      <text x="780" y="535" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#5c5349">register-dashboard-server-task.ps1</text>
+      <text x="780" y="492" font-family="'Playfair Display', serif" font-weight="700" font-size="16" fill="#2c2420">Fleet &amp; NSSM Supervisor</text>
+      <text x="780" y="515" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#5c5349">daemon-healer-bot.mjs (Every 15m)</text>
+      <text x="780" y="535" font-family="'Barlow Condensed', sans-serif" font-size="13" fill="#5c5349">install-daemon-services.ps1 (7 NSSM)</text>
       
       <rect x="780" y="555" width="260" height="65" rx="3" fill="#f2ece2" stroke="#5c5349" stroke-width="1" />
-      <text x="792" y="575" font-family="'Barlow Condensed', sans-serif" font-weight="600" font-size="13" fill="#2c2420">Task: ICF-Dashboard-Server</text>
-      <text x="792" y="593" font-family="'Barlow Condensed', sans-serif" font-size="12" fill="#5c5349">Triggers: AtStartup, AtLogon</text>
-      <text x="792" y="609" font-family="'Geist Mono', monospace" font-size="11" fill="#c4501a">Health Check: Port 8080 Probe</text>
+      <text x="792" y="575" font-family="'Barlow Condensed', sans-serif" font-weight="600" font-size="13" fill="#2c2420">Task: \Ironbots\Daemon-Healer</text>
+      <text x="792" y="593" font-family="'Barlow Condensed', sans-serif" font-size="12" fill="#5c5349">Manifest: scheduled-tasks-manifest.json</text>
+      <text x="792" y="609" font-family="'Geist Mono', monospace" font-size="11" fill="#c4501a">Probes: :8080 · :8791 · :5173 · NSSM</text>
     </g>
 
     <!-- CONNECTOR: Watchdog to Server -->

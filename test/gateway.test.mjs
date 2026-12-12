@@ -368,6 +368,20 @@ test('Action execution routes dispatch valid tasks and reject invalid inputs', a
     });
     assert.equal(taskRes.status, 200);
 
+    const dagTaskRes = await fetch(`${baseUrl}/api/actions/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'run-task', target: 'KB-Sync-Master-Pipeline' })
+    });
+    assert.equal(dagTaskRes.status, 200);
+
+    const retiredTaskRes = await fetch(`${baseUrl}/api/actions/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'run-task', target: 'TRM-Notebooklm-Mine' })
+    });
+    assert.equal(retiredTaskRes.status, 400);
+
     const healRes = await fetch(`${baseUrl}/api/actions/run`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

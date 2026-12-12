@@ -344,6 +344,16 @@ npm run start</code></pre>
   <p>To verify server health and launch it silently if offline:</p>
   <pre><code>pwsh -NoProfile -File C:\dev\icf\scripts\ensure-dashboard-server.ps1</code></pre>
 
+  <h3>Long-Running Daemons (NSSM Windows Services)</h3>
+  <p>
+    <code>KB-Sync-Dashboard-Server</code> and the 6 <code>SigilStack_*</code> daemons run as <code>SERVICE_AUTO_START</code> NSSM Windows Services under <code>.\soren</code> (preserving <code>HKCU\Environment</code> user secrets). Check status and HTTP <code>/health</code> probes with:
+  </p>
+  <pre><code>pwsh -NoProfile -File C:\dev\toolforge\scripts\install-daemon-services.ps1 -Action Status</code></pre>
+  <p>
+    To reconcile the 50 managed Windows Scheduled Tasks against the single-source manifest (<code>C:\dev\toolforge\scripts\scheduled-tasks-manifest.json</code>):
+  </p>
+  <pre><code>pwsh -NoProfile -File C:\dev\toolforge\scripts\reconcile-scheduled-tasks.ps1 -AuditOnly</code></pre>
+
   <h3>Zero-Downtime Daemon Restart</h3>
   <div class="callout">
     <strong>Elevated Task Security:</strong> Because the background process runs under Windows Task Scheduler with highest administrative privileges, standard user-level <code>taskkill</code> commands will fail with <code>Access Denied</code>.
@@ -474,33 +484,33 @@ Start-ScheduledTask -TaskPath "\Ironbots\" -TaskName "Daemon-Healer"</code></pre
     <tbody>
       <tr>
         <td><code>\Ironbots\Daemon-Healer</code></td>
-        <td>Every 5 minutes</td>
+        <td>Every 15 minutes</td>
         <td><code>scripts/daemon-healer-bot.mjs</code></td>
-        <td>Health watchdog; auto-restarts port 8080 daemon.</td>
+        <td>Health watchdog; probes port 8080, SigilStack NSSM services, and auto-restarts stale listeners.</td>
       </tr>
       <tr>
         <td><code>\Ironbots\Ironbots-Reporter</code></td>
-        <td>Daily 06:00 ET</td>
+        <td>Daily 06:30 ET</td>
         <td><code>scripts/ironbots-daily-reporter.mjs</code></td>
-        <td>Compiles daily zero-token operations report in status feed.</td>
+        <td>Compiles daily zero-token operations report and regenerates scheduled task rosters.</td>
       </tr>
       <tr>
         <td><code>\Ironbots\KB-Sentinel</code></td>
-        <td>Every 30 minutes</td>
+        <td>Daily 03:00 ET</td>
         <td><code>scripts/kb-sentinel-bot.mjs</code></td>
         <td>Verifies vault wikilink health and metadata schema integrity.</td>
       </tr>
       <tr>
-        <td><code>\KB-SYNC\KB-Sync-Master-Pipeline</code></td>
-        <td>Daily 06:30 ET</td>
-        <td><code>kb-sync/pipeline/master-sync.mjs</code></td>
-        <td>Executes full wiki synchronization and ingestion.</td>
+        <td><code>\KB-SYNC\KB-Sync-Catchup</code></td>
+        <td>Daily 06:00 ET</td>
+        <td><code>kb-sync/modules/wiki/nightly-dag.ts --mode=catchup</code></td>
+        <td>Unified morning catchup DAG (<code>nlm_auth_gate</code> &rarr; <code>nlm_catchup</code> &rarr; <code>trm_mine</code>) under <code>.pipeline.lock</code> and <code>.nlm.lock</code>.</td>
       </tr>
       <tr>
-        <td><code>\KB-SYNC\KB-Sync-TRM-Triage</code></td>
-        <td>Daily 07:00 ET</td>
-        <td><code>scripts/trm-bot-runner.mjs</code></td>
-        <td>Triage and resolution of pending TRM research gaps.</td>
+        <td><code>\KB-SYNC\KB-Sync-Master-Pipeline</code></td>
+        <td>Daily 20:00 ET</td>
+        <td><code>kb-sync/modules/wiki/nightly-dag.ts --mode=nightly</code></td>
+        <td>Unified nightly DAG consolidating wiki validation/autoheal, NLM ingest/pack-count/chat-inject, TRM chat-archive, and drift/TRM triage.</td>
       </tr>
     </tbody>
   </table>
