@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { directiveOf } from './priority-index.mjs';
+import { withDiskLockSync } from './disk-lock.mjs';
 
 export const WRITER_HOLDERS = ['Claude Code', 'Muse', 'Helix'];
 export const SEAT_REPOS = ['toolforge', 'sigil', 'rewrite-mcp', 'icf'];
@@ -49,13 +50,18 @@ export function writeWriterSeat(inboxDir, repo, holder) {
   if (nextHolder && !WRITER_HOLDERS.includes(nextHolder)) {
     throw Object.assign(new Error('Invalid writer. Use Claude Code, Muse, or Helix.'), { statusCode: 400 });
   }
-  const seats = readWriterSeats(inboxDir).filter((seat) => normalizeRepoKey(seat.repo) !== normalizeRepoKey(key));
-  if (nextHolder) seats.push({ repo: key, holder: nextHolder });
+
   const path = writerSeatsPath(inboxDir);
-  const tmp = `${path}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ seats }, null, 2) + '\n', 'utf8');
-  renameSync(tmp, path);
-  return displaySeats(seats);
+  const lockPath = `${path}.lock`;
+
+  return withDiskLockSync(lockPath, () => {
+    const seats = readWriterSeats(inboxDir).filter((seat) => normalizeRepoKey(seat.repo) !== normalizeRepoKey(key));
+    if (nextHolder) seats.push({ repo: key, holder: nextHolder });
+    const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
+    writeFileSync(tmp, JSON.stringify({ seats }, null, 2) + '\n', 'utf8');
+    renameSync(tmp, path);
+    return displaySeats(seats);
+  });
 }
 
 export function writerBlock(seats, target) {
@@ -77,6 +83,9 @@ export function decideApproval(card, seats, { nonCodeTargets } = {}) {
   if (!card) return { ok: false, status: 404, error: 'Card not found in the ledger' };
   if (card.approved || card.promotion_locked) {
     return { ok: false, status: 409, error: 'Already approved. The card is locked against a second promotion.' };
+  }
+  if (card.promoting_at) {
+    return { ok: false, status: 409, error: 'Card promotion is already in progress.' };
   }
   if (isResearchOnly(card, nonCodeTargets)) {
     return { ok: false, status: 409, error: 'Research cards do not enter the build worker. Run a spike.' };

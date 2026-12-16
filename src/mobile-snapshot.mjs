@@ -19,19 +19,26 @@ export function createMobileSnapshotService({ reportPath, signingKey = process.e
   if (!authToken) throw new Error('ICF_MOBILE_AUTH_TOKEN is required');
   let current = null;
   let lastFailure = null;
+  let inFlightRefresh = null;
 
   async function refresh() {
-    try {
-      const report = await readReport(reportPath);
-      const createdAt = new Date(now()).toISOString();
-      const manifest = { schema_version: MOBILE_SCHEMA_VERSION, snapshot_id: `${createdAt}:${report.weekKey || 'weekly-retro'}`, created_at: createdAt, source_revision: report.weekKey || 'unknown' };
-      current = { manifest, data: report, signature: signManifest({ ...manifest, data: report }, signingKey) };
-      lastFailure = null;
-      return current;
-    } catch (error) {
-      lastFailure = error instanceof Error ? error.message : String(error);
-      return current;
-    }
+    if (inFlightRefresh) return inFlightRefresh;
+    inFlightRefresh = (async () => {
+      try {
+        const report = await readReport(reportPath);
+        const createdAt = new Date(now()).toISOString();
+        const manifest = { schema_version: MOBILE_SCHEMA_VERSION, snapshot_id: `${createdAt}:${report.weekKey || 'weekly-retro'}`, created_at: createdAt, source_revision: report.weekKey || 'unknown' };
+        current = { manifest, data: report, signature: signManifest({ ...manifest, data: report }, signingKey) };
+        lastFailure = null;
+        return current;
+      } catch (error) {
+        lastFailure = error instanceof Error ? error.message : String(error);
+        return current;
+      } finally {
+        inFlightRefresh = null;
+      }
+    })();
+    return inFlightRefresh;
   }
 
   async function getSnapshot() {

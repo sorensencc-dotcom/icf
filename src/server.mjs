@@ -16,7 +16,7 @@ import { createMobileSnapshotService } from './mobile-snapshot.mjs';
 import { CATEGORY_REGISTRY } from '../reporting/src/weekly-retro-contract.mjs';
 import { skillId } from './toolforge-skill-command.mjs';
 import { scorePriorityIndex } from './priority-index.mjs';
-import { approvalPatch, decideApproval, displaySeats, readWriterSeats, writeWriterSeat, writerBlock } from './approval.mjs';
+import { approvalPatch, decideApproval, displaySeats, readWriterSeats, writeWriterSeat, writerBlock, writerSeatsPath } from './approval.mjs';
 import { withDiskLockSync } from './disk-lock.mjs';
 
 let prCache = { timestamp: 0, prs: [] };
@@ -241,22 +241,23 @@ export async function buildTrmBacklogCards(inboxBase = trmInboxDir()) {
 
   if (existsSync(ledgerPath)) {
     const raw = await fsPromises.readFile(ledgerPath, 'utf8');
-    const addLedgerItem = (line) => {
-      try {
-        const item = JSON.parse(line);
-        if (item.id) {
-          if (!item.target) item.target = item.domain || item.target_notebook_name || 'unassigned';
-          cardsMap.set(item.id, item);
-        }
-      } catch {}
-    };
     let start = 0;
     let end = 0;
     while ((end = raw.indexOf('\n', start)) !== -1) {
-      if (end > start) addLedgerItem(raw.substring(start, end));
+      if (end > start) {
+        try {
+          const item = JSON.parse(raw.substring(start, end));
+          if (item.id) cardsMap.set(item.id, item);
+        } catch {}
+      }
       start = end + 1;
     }
-    if (start < raw.length) addLedgerItem(raw.substring(start));
+    if (start < raw.length) {
+      try {
+        const item = JSON.parse(raw.substring(start));
+        if (item.id) cardsMap.set(item.id, item);
+      } catch {}
+    }
   }
 
   const harnessPromises = [];
@@ -531,7 +532,7 @@ export const DEFAULT_REPO_MAP = {
   'strategic-intelligence': 'sorensencc-dotcom/kb-sync',
   'cross-fleet': 'sorensencc-dotcom/toolforge',
   'agent-harness': 'sorensencc-dotcom/toolforge',
-  'trm': 'sorensencc-dotcom/kb-sync',
+  'trm': 'sorensencc-dotcom/toolforge',
   'rewritelabs.io': 'sorensencc-dotcom/rewrite-docs'
 };
 
@@ -539,7 +540,6 @@ export const NON_CODE_TARGETS = new Set([
   'cic',
   'cic-kb',
   'research',
-  'trm',
   'whichllm',
   'sandboxes',
   'cross-fleet',
@@ -1277,11 +1277,7 @@ export function createGatewayServer(options = {}) {
             'CI-Watchdog', 'Daemon-Healer', 'Ironbots-Reporter', 'IronLedger-Sentinel',
             'KB-Sentinel', 'Notebook-Ingester', 'Storage-Pruner', 'TRM-Bot',
             'TRM-Drive-Sync', 'Watchlist-Miner', 'CIC-Daily-Status', 'CIC-Mirror-ClaudeMemory',
-            'Daily-Report-Reconciliation', 'Ecosystem-Guide-Sync',
-            'IronLedger-Bank-Sync', 'IronLedger-PriceFeed-Sync', 'IronLedger-Receipt-Sync',
-            'KB-Sync-Master-Pipeline', 'KB-Sync-Catchup', 'KB-Sync-Ops',
-            'KB-Sync-Ops-Audit', 'KB-Sync-Research', 'KB-Sync-Research-Audit',
-            'toolforge-trm-sync-treatment'
+            'TRM-Notebooklm-Mine', 'KB-Sync-TRM-Triage'
           ]);
           if (!safeTasks.has(taskName)) return null;
           return ['powershell.exe', ['-NoProfile', '-Command', `Start-ScheduledTask -TaskName '${taskName}'`]];
@@ -1904,34 +1900,32 @@ export function createGatewayServer(options = {}) {
           const cardId = body.cardId;
           const inboxDir = trmInboxDir();
           const ledgerPath = resolve(inboxDir, 'ledger.jsonl');
-          let card = null;
-          if (cardId && existsSync(ledgerPath)) {
-            for (const line of readFileSync(ledgerPath, 'utf8').split('\n')) {
-              if (!line || !line.includes(String(cardId))) continue;
+          const lockPath = `${ledgerPath}.lock`;
+          const seatsLockPath = `${writerSeatsPath(inboxDir)}.lock`;
+
+          const { card, decision, patch, updatedCard } = withDiskLockSync(lockPath, () => {
+            let foundCard = null;
+            const lines = existsSync(ledgerPath) ? readFileSync(ledgerPath, 'utf8').split('\n').filter(Boolean) : [];
+            for (const line of lines) {
+              if (!line.includes(String(cardId))) continue;
               try {
                 const item = JSON.parse(line);
-                if (item.id === cardId) card = item;
+                if (item.id === cardId) foundCard = item;
               } catch {}
             }
-          }
-          const decision = decideApproval(card, readWriterSeats(inboxDir), { nonCodeTargets: NON_CODE_TARGETS });
-          if (!decision.ok) {
-            res.writeHead(decision.status);
-            res.end(JSON.stringify({ status: decision.status === 409 ? 'CONFLICT' : 'ERROR', error: decision.error, card_id: cardId }));
-            return;
-          }
-
-          const patch = approvalPatch();
-          const lockPath = `${ledgerPath}.lock`;
-          let updatedCard = null;
-          withDiskLockSync(lockPath, () => {
-            const lines = readFileSync(ledgerPath, 'utf8').split('\n').filter(Boolean);
+            const seats = withDiskLockSync(seatsLockPath, () => readWriterSeats(inboxDir));
+            const nextDecision = decideApproval(foundCard, seats, { nonCodeTargets: NON_CODE_TARGETS });
+            if (!nextDecision.ok) {
+              return { card: foundCard, decision: nextDecision, patch: null, updatedCard: null };
+            }
+            const nextPatch = approvalPatch();
+            let patchedCard = null;
             const updatedLines = lines.map((line) => {
               try {
                 const item = JSON.parse(line);
                 if (item.id !== cardId) return line;
-                updatedCard = { ...item, ...patch };
-                return JSON.stringify(updatedCard);
+                patchedCard = { ...item, ...nextPatch };
+                return JSON.stringify(patchedCard);
               } catch {
                 return line;
               }
@@ -1939,7 +1933,14 @@ export function createGatewayServer(options = {}) {
             const tmpPath = `${ledgerPath}.${process.pid}.${Date.now()}.tmp`;
             writeFileSync(tmpPath, updatedLines.join('\n') + '\n', 'utf8');
             renameSync(tmpPath, ledgerPath);
+            return { card: foundCard, decision: nextDecision, patch: nextPatch, updatedCard: patchedCard };
           });
+
+          if (!decision.ok) {
+            res.writeHead(decision.status);
+            res.end(JSON.stringify({ status: decision.status === 409 ? 'CONFLICT' : 'ERROR', error: decision.error, card_id: cardId }));
+            return;
+          }
           invalidateTrmBacklogCache();
 
           let staged = false;
@@ -1993,28 +1994,16 @@ export function createGatewayServer(options = {}) {
           const body = await parseJsonBody(req);
           const cardId = body.cardId;
 
-          // Re-promotion lock: refuse completed or already-promoted cards, and reconcile rows whose receipt says completed.
+          // Re-promotion lock: refuse completed, in-flight, or already-promoted cards under the ledger lock.
           const promoteInboxDir = trmInboxDir();
           const lockLedgerPath = resolve(promoteInboxDir, 'ledger.jsonl');
+          const lockPath = `${lockLedgerPath}.lock`;
+          const PROMOTE_RESERVATION_TTL_MS = 5 * 60 * 1000;
 
-          let lockRow = null;
-          const ledgerRows = [];
-          if (existsSync(lockLedgerPath)) {
-            const lines = readFileSync(lockLedgerPath, 'utf8').split('\n');
-            for (const line of lines) {
-              if (!line) continue;
-              try {
-                const item = JSON.parse(line);
-                ledgerRows.push(item);
-                if (item.id === cardId) lockRow = item;
-              } catch {}
-            }
-          }
-
-          const archivedCard = loadArchivedCard(cardId, lockRow, promoteInboxDir);
-          const cardData = {
-            ...(lockRow || {}),
-            ...(archivedCard || {})
+          const writeLedgerAtomic = (lines) => {
+            const tmpPath = `${lockLedgerPath}.${process.pid}.${Date.now()}.tmp`;
+            writeFileSync(tmpPath, lines.join('\n') + '\n', 'utf8');
+            renameSync(tmpPath, lockLedgerPath);
           };
 
           const hasUserProvidedBody = Boolean(
@@ -2023,45 +2012,110 @@ export function createGatewayServer(options = {}) {
             body.body.trim().length > 20
           );
 
-          const reason = promoteRefusalReason({
-            cardId,
-            lockRow,
-            cardData,
-            inboxDir: promoteInboxDir,
-            ledgerRows,
-            hasUserProvidedBody
-          });
-          if (reason) {
-            if (lockRow && promoteReceiptExists(promoteInboxDir, lockRow.id, 'completed') && lockRow.status !== 'COMPLETED') {
-              const reconciled = readFileSync(lockLedgerPath, 'utf8').split('\n').filter(Boolean).map(l => {
+          const preflight = withDiskLockSync(lockPath, () => {
+            let lockRow = null;
+            const ledgerRows = [];
+            const rawLines = existsSync(lockLedgerPath) ? readFileSync(lockLedgerPath, 'utf8').split('\n').filter(Boolean) : [];
+            for (const line of rawLines) {
+              try {
+                const item = JSON.parse(line);
+                ledgerRows.push(item);
+                if (item.id === cardId) lockRow = item;
+              } catch {}
+            }
+
+            const archivedCard = loadArchivedCard(cardId, lockRow, promoteInboxDir);
+            const cardData = {
+              ...(lockRow || {}),
+              ...(archivedCard || {})
+            };
+
+            const promotingAtMs = lockRow?.promoting_at ? Date.parse(lockRow.promoting_at) : NaN;
+            const reservationActive = Number.isFinite(promotingAtMs) && (Date.now() - promotingAtMs) < PROMOTE_RESERVATION_TTL_MS;
+            const reason = reservationActive
+              ? 'promotion already in progress'
+              : promoteRefusalReason({
+                  cardId,
+                  lockRow,
+                  cardData,
+                  inboxDir: promoteInboxDir,
+                  ledgerRows,
+                  hasUserProvidedBody
+                });
+
+            if (reason) {
+              if (lockRow && promoteReceiptExists(promoteInboxDir, lockRow.id, 'completed') && lockRow.status !== 'COMPLETED') {
+                const reconciled = rawLines.map(l => {
+                  try {
+                    const item = JSON.parse(l);
+                    if (item.id === lockRow.id) item.status = 'COMPLETED';
+                    return JSON.stringify(item);
+                  } catch { return l; }
+                });
+                writeLedgerAtomic(reconciled);
+              }
+              return { refused: true, reason, cardId: lockRow?.id || cardId };
+            }
+
+            const target = cardData.target || cardData.domain || 'core';
+            const repo = body.repo || resolveTargetRepo(target);
+
+            if (NON_CODE_TARGETS.has(String(target).toLowerCase()) && !body.repo) {
+              return { errorStatus: 400, errorMsg: `CANNOT_PROMOTE_RESEARCH: Target '${target}' is a local research topic, not a code repository. Assign an explicit repository or manage via research notes.` };
+            }
+
+            if (!repo || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+              return { errorStatus: 400, errorMsg: `UNROUTABLE_TARGET: Target '${target}' has no mapped repository or repository format is invalid. Explicitly specify a valid repository before promotion.` };
+            }
+
+            if (lockRow) {
+              const reservedAt = new Date().toISOString();
+              const reservedLines = rawLines.map(l => {
                 try {
                   const item = JSON.parse(l);
-                  if (item.id === lockRow.id) item.status = 'COMPLETED';
+                  if (item.id === cardId) {
+                    item.promoting_at = reservedAt;
+                    item.promoting_pid = process.pid;
+                  }
                   return JSON.stringify(item);
                 } catch { return l; }
               });
-              writeFileSync(lockLedgerPath, reconciled.join('\n') + '\n', 'utf8');
+              writeLedgerAtomic(reservedLines);
             }
+
+            return { refused: false, cardData, target, repo };
+          });
+
+          if (preflight.refused) {
             res.writeHead(409);
-            res.end(JSON.stringify({ status: 'CONFLICT', error: `Promote refused: ${reason}`, card_id: lockRow?.id || cardId }));
+            res.end(JSON.stringify({ status: 'CONFLICT', error: `Promote refused: ${preflight.reason}`, card_id: preflight.cardId }));
+            return;
+          }
+          if (preflight.errorStatus) {
+            res.writeHead(preflight.errorStatus, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ status: 'ERROR', error: preflight.errorMsg }));
             return;
           }
 
+          const { cardData, target, repo } = preflight;
           const commitType = commitTypeForCard(cardData);
-          const target = cardData.target || cardData.domain || 'core';
-          const repo = body.repo || resolveTargetRepo(target);
-
-          if (NON_CODE_TARGETS.has(String(target).toLowerCase()) && !body.repo) {
-            res.writeHead(400, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ status: 'ERROR', error: `CANNOT_PROMOTE_RESEARCH: Target '${target}' is a local research topic, not a code repository. Assign an explicit repository or manage via research notes.` }));
-            return;
-          }
-
-          if (!repo || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
-            res.writeHead(400, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ status: 'ERROR', error: `UNROUTABLE_TARGET: Target '${target}' has no mapped repository or repository format is invalid. Explicitly specify a valid repository before promotion.` }));
-            return;
-          }
+          const clearPromoteReservation = () => {
+            if (!existsSync(lockLedgerPath)) return;
+            withDiskLockSync(lockPath, () => {
+              const rawLines = readFileSync(lockLedgerPath, 'utf8').split('\n').filter(Boolean);
+              const cleaned = rawLines.map(l => {
+                try {
+                  const item = JSON.parse(l);
+                  if (item.id === cardId) {
+                    delete item.promoting_at;
+                    delete item.promoting_pid;
+                  }
+                  return JSON.stringify(item);
+                } catch { return l; }
+              });
+              writeLedgerAtomic(cleaned);
+            });
+          };
 
           const intent = cardData.intent || cardData.title || cardId;
           const title = body.title || `${commitType}(${target}): ${intent}`;
@@ -2125,6 +2179,7 @@ export function createGatewayServer(options = {}) {
                   const out = await runGhAsync(args, 60000);
                   issueUrl = out.trim().split(/\r?\n/).pop();
                 } catch (err) {
+                  clearPromoteReservation();
                   console.error(`[promote] gh issue create failed on ${repo}: ${err.message}`);
                   res.writeHead(502, { 'Content-Type': 'application/json' });
                   res.end(JSON.stringify({ status: 'ERROR', error: `gh issue create failed: ${err.message}` }));
@@ -2132,6 +2187,7 @@ export function createGatewayServer(options = {}) {
                 }
               }
             } catch (fatalErr) {
+              clearPromoteReservation();
               console.error(`[promote] gh issue create timed out or failed on ${repo}: ${fatalErr.message}`);
               res.writeHead(504, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({ status: 'ERROR', error: `gh issue create failed: ${fatalErr.message}` }));
@@ -2144,7 +2200,6 @@ export function createGatewayServer(options = {}) {
           const ledgerPath = lockLedgerPath;
           let updatedCard = null;
           if (existsSync(ledgerPath)) {
-            const lockPath = `${ledgerPath}.lock`;
             withDiskLockSync(lockPath, () => {
               const lines = readFileSync(ledgerPath, 'utf8').trim().split('\n').filter(Boolean);
               const updatedLines = [];
@@ -2152,6 +2207,8 @@ export function createGatewayServer(options = {}) {
                 try {
                   const item = JSON.parse(l);
                   if (item.id === body.cardId) {
+                    delete item.promoting_at;
+                    delete item.promoting_pid;
                     item.issue_url = issueUrl;
                     item.status = 'IN_PROGRESS';
                     updatedCard = item;
@@ -2161,9 +2218,7 @@ export function createGatewayServer(options = {}) {
                   updatedLines.push(l);
                 }
               }
-              const tmpPath = `${ledgerPath}.${process.pid}.${Date.now()}.tmp`;
-              writeFileSync(tmpPath, updatedLines.join('\n') + '\n', 'utf8');
-              renameSync(tmpPath, ledgerPath);
+              writeLedgerAtomic(updatedLines);
             });
             invalidateTrmBacklogCache();
             await refreshTrmLedgerMarkdown();
