@@ -1,0 +1,19 @@
+test/trm-backlog-api.test.mjs
+  s_9b062db8d8b671::t_f09091d040d04c 368
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "306bd2c2b2348f9f494328b87ed2eed959a0d61e",
+  "prompts": {},
+  "sessions": {
+    "s_9b062db8d8b671": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "70e16b4b-ec24-4d99-a27b-1b27335de2b2",
+        "model": "auto"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
