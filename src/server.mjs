@@ -1277,7 +1277,11 @@ export function createGatewayServer(options = {}) {
             'CI-Watchdog', 'Daemon-Healer', 'Ironbots-Reporter', 'IronLedger-Sentinel',
             'KB-Sentinel', 'Notebook-Ingester', 'Storage-Pruner', 'TRM-Bot',
             'TRM-Drive-Sync', 'Watchlist-Miner', 'CIC-Daily-Status', 'CIC-Mirror-ClaudeMemory',
-            'TRM-Notebooklm-Mine', 'KB-Sync-TRM-Triage'
+            'Daily-Report-Reconciliation', 'Ecosystem-Guide-Sync',
+            'IronLedger-Bank-Sync', 'IronLedger-PriceFeed-Sync', 'IronLedger-Receipt-Sync',
+            'KB-Sync-Master-Pipeline', 'KB-Sync-Catchup', 'KB-Sync-Ops',
+            'KB-Sync-Ops-Audit', 'KB-Sync-Research', 'KB-Sync-Research-Audit',
+            'toolforge-trm-sync-treatment'
           ]);
           if (!safeTasks.has(taskName)) return null;
           return ['powershell.exe', ['-NoProfile', '-Command', `Start-ScheduledTask -TaskName '${taskName}'`]];

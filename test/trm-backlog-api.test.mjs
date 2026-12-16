@@ -365,7 +365,7 @@ test('ICF Gateway - batch-triage routes cards into spikes and promotions', async
 });
 
 test('ICF Gateway - stage-pr creates branch name and test scaffold path', async () => {
-  const row = { id: 'card-stage-test', status: 'IN_PROGRESS', target: 'toolforge', intent: 'test_stage_pr', deliverables: ['Pass all tests'] };
+  const row = { id: 'card-stage-test', status: 'IN_PROGRESS', target: 'toolforge', intent: 'test_stage_pr', summary: 'Stage PR bridge test card with full requirements.', deliverables: ['Pass all tests'] };
   await withPromoteInbox([row], [], async ({ baseUrl }) => {
     const res = await fetch(`${baseUrl}/api/reporting/trm-backlog/stage-pr`, {
       method: 'POST',
