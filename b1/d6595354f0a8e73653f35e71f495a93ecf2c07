@@ -1,0 +1,19 @@
+src/mobile-snapshot.mjs
+  s_9b062db8d8b671::t_c054bdc40ee13c 22,25-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b1d6595354f0a8e73653f35e71f495a93ecf2c07",
+  "prompts": {},
+  "sessions": {
+    "s_9b062db8d8b671": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "70e16b4b-ec24-4d99-a27b-1b27335de2b2",
+        "model": "auto"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
