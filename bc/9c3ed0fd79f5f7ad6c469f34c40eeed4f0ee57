@@ -1,0 +1,35 @@
+src/server.mjs
+  s_e81ff9310047a0::t_ae1720e0eb7bba 393,819-833,850-855,857-861,1686-1692,1948-1950,1989,2013,2142-2145
+  s_e81ff9310047a0::t_f5d756d3974b42 2146-2147
+docs/ontological-audit-2026-12-19.md
+  s_e81ff9310047a0::t_2225060b7c4cf6 14,18-19,21,26-28,42-45,63,67-73,80-82,90-93
+  s_e81ff9310047a0::t_ac09827aa2f3ee 1-13,15-17,20,22-25,29-41,46-62,64-66,74-79,83-89
+reporting/src/snapshot-store.mjs
+  s_e81ff9310047a0::t_ae1720e0eb7bba 1160-1165
+test/trm-backlog-race.test.mjs
+  s_e81ff9310047a0::t_514135ab5afd95 9,82,91,154,236-369
+reporting/test/history-adapter.test.mjs
+  s_e81ff9310047a0::t_121e648452f669 130-137
+test/trm-backlog-api.test.mjs
+  s_e81ff9310047a0::t_01686c9c2616e8 4,132,138,302,323,515-550
+src/backend/pr-staging-bridge.ts
+  s_e81ff9310047a0::t_c78dfe629796bf 1-416
+src/disk-lock.mjs
+  s_e81ff9310047a0::t_f9323c9cb16dcc 1-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bc9c3ed0fd79f5f7ad6c469f34c40eeed4f0ee57",
+  "prompts": {},
+  "sessions": {
+    "s_e81ff9310047a0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b322a1c0-8afb-469c-bd7f-8f0d68e45c88",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
