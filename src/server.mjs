@@ -390,26 +390,7 @@ export async function buildTrmBacklogCards(inboxBase = trmInboxDir()) {
       }
     }
     if (!matchedPr) {
-      matchedPr = prs.find(p => {
-        if (card.pr_branch && p.headRefName === card.pr_branch) return true;
-        if (card.id && p.headRefName && p.headRefName.includes(card.id)) return true;
-        if (card.issue_url) {
-          const issueNum = card.issue_url.split('/').pop();
-          if (issueNum) {
-            const issueRegex = new RegExp(`(?:closes|fixes|resolves)?\\s*#${issueNum}\\b`, 'i');
-            if (issueRegex.test(p.title)) return true;
-          }
-        }
-        if (card.id) {
-          const slug = card.id.replace(/^act-\d*-?/, '').replace(/[-_]/g, ' ').toLowerCase();
-          if (slug.length > 5 && p.title.toLowerCase().includes(slug)) return true;
-        }
-        if (card.intent) {
-          const intentSlug = card.intent.replace(/_/g, ' ').toLowerCase();
-          if (intentSlug.length > 5 && p.title.toLowerCase().includes(intentSlug)) return true;
-        }
-        return false;
-      });
+      matchedPr = prs.find(p => prReferencesCard(card, p));
     }
     if (matchedPr) {
       card.pr_url = matchedPr.url;
@@ -835,6 +816,21 @@ export function findCompletedAliasId(cardId, ledgerRows = []) {
 
 const INSUFFICIENT_PROMOTE_STATUS = /^(REJECTED|FAILED|QUARANTINED)/i;
 
+// A PR belongs to a card only through an explicit reference: its recorded branch,
+// the card id as a whole token in the branch name, or a closing keyword for the
+// card's issue in the same repository. Title wording alone is not a reference.
+export function prReferencesCard(card, pr) {
+  const branch = String(pr.headRefName || '');
+  if (card.pr_branch && branch === card.pr_branch) return true;
+  const escape = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (card.id && new RegExp(`(^|[/_-])${escape(card.id)}($|[/_])`, 'i').test(branch)) return true;
+  const issue = String(card.issue_url || '').match(/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)/i);
+  if (!issue) return false;
+  const prRepo = String(pr.url || '').match(/github\.com\/([^/]+\/[^/]+)\/pull\//i);
+  if (!prRepo || prRepo[1].toLowerCase() !== issue[1].toLowerCase()) return false;
+  return new RegExp(`\\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?\\s+#${issue[2]}\\b`, 'i').test(String(pr.title || ''));
+}
+
 export function promoteRefusalReason({
   cardId,
   lockRow = null,
@@ -851,18 +847,18 @@ export function promoteRefusalReason({
       return `card already promoted via alias ${activeAlias.id}: ${activeAlias.issue_url || activeAlias.pr_url || 'in progress'}`;
     }
   }
-  if (!hasUserProvidedBody) {
-    if (lockRow?.promotion_locked || lockRow?.approved || cardData.promotion_locked || cardData.approved) {
-      return 'card is approval-locked';
-    }
-    if (cardBodyFetchFailed(cardData) || cardBodyFetchFailed(lockRow || {})) {
-      return 'source document body was not fetched';
-    }
-    const status = String(lockRow?.status || cardData.status || '');
-    if (status && INSUFFICIENT_PROMOTE_STATUS.test(status)) return `card status is ${status}`;
-    const id = lockRow?.id || cardId;
-    if (id && promoteReceiptExists(inboxDir, id, 'rejected')) return 'rejection receipt exists';
+  if (lockRow?.promotion_locked || lockRow?.approved || cardData.promotion_locked || cardData.approved) {
+    return 'card is approval-locked';
   }
+  // An operator-written body replaces a source body that could not be fetched, and nothing else.
+  if (!hasUserProvidedBody && (cardBodyFetchFailed(cardData) || cardBodyFetchFailed(lockRow || {}))) {
+    return 'source document body was not fetched';
+  }
+  const status = String(lockRow?.status || cardData.status || '');
+  const overridable = hasUserProvidedBody && /^QUARANTINED/i.test(status);
+  if (status && !overridable && INSUFFICIENT_PROMOTE_STATUS.test(status)) return `card status is ${status}`;
+  const rejectedId = lockRow?.id || cardId;
+  if (rejectedId && promoteReceiptExists(inboxDir, rejectedId, 'rejected')) return 'rejection receipt exists';
   const isResearchCard = Boolean(lockRow?.research_ref || cardData.research_ref);
   const rowCompleted = Boolean(lockRow) && (lockRow.status === 'COMPLETED' || Boolean(lockRow.completed_at)) && !isResearchCard;
   if (rowCompleted) return 'card already completed';
@@ -1686,75 +1682,14 @@ export function createGatewayServer(options = {}) {
           const receipts = Array.from(receiptMap.values());
           const prs = getPullRequests();
 
-          // PRECOMPUTATION: Build an index for fast lookups
-          const issuePrMap = new Map();
-          const prsLen = prs.length;
-          const prTitlesLower = new Array(prsLen);
-
-          for (let i = 0; i < prsLen; i++) {
-            const p = prs[i];
-            const title = p.title;
-            prTitlesLower[i] = title.toLowerCase();
-
-            // Extract potential issue numbers from PR title
-            const issueMatch = title.match(/(?:#|fixes #|closes #)(\d+)/ig);
-            if (issueMatch) {
-              for (const m of issueMatch) {
-                const num = m.replace(/[^0-9]/g, '');
-                if (num && !issuePrMap.has(num)) {
-                  issuePrMap.set(num, p);
-                }
-              }
-            }
-          }
-
           for (const r of receipts) {
-            if (!r.pr_url) {
-              let matchedPr = undefined;
-
-              // 1. O(1) Issue Match
-              if (r.issue_url) {
-                const issueNum = r.issue_url.split('/').pop();
-                if (issueNum) {
-                  matchedPr = issuePrMap.get(issueNum);
-                }
-              }
-
-              // 2. Fallback to linear search with pre-computed properties
-              if (!matchedPr && (r.action_id || r.intent)) {
-                let slug = null;
-                let intentSlug = null;
-
-                if (r.action_id) {
-                  slug = r.action_id.replace(/^act-\d*-?/, '').replace(/[-_]/g, ' ').toLowerCase();
-                  if (slug.length <= 5) slug = null;
-                }
-                if (r.intent) {
-                  intentSlug = r.intent.replace(/_/g, ' ').toLowerCase();
-                  if (intentSlug.length <= 5) intentSlug = null;
-                }
-
-                if (slug || intentSlug) {
-                  for (let i = 0; i < prsLen; i++) {
-                    const titleLower = prTitlesLower[i];
-                    if (slug && titleLower.includes(slug)) {
-                      matchedPr = prs[i];
-                      break;
-                    }
-                    if (intentSlug && titleLower.includes(intentSlug)) {
-                      matchedPr = prs[i];
-                      break;
-                    }
-                  }
-                }
-              }
-
-              if (matchedPr) {
-                r.pr_url = matchedPr.url;
-                r.pr_number = matchedPr.number;
-                r.pr_title = matchedPr.title;
-                r.pr_state = matchedPr.state;
-              }
+            if (r.pr_url) continue;
+            const matchedPr = prs.find(p => prReferencesCard({ id: r.action_id, issue_url: r.issue_url, pr_branch: r.pr_branch }, p));
+            if (matchedPr) {
+              r.pr_url = matchedPr.url;
+              r.pr_number = matchedPr.number;
+              r.pr_title = matchedPr.title;
+              r.pr_state = matchedPr.state;
             }
           }
           receipts.sort((a, b) => {
@@ -2010,6 +1945,9 @@ export function createGatewayServer(options = {}) {
             renameSync(tmpPath, lockLedgerPath);
           };
 
+          // A caller-requested dry run is a simulation: it must never write the ledger.
+          const isSimulation = Boolean(body.dryRun);
+
           const hasUserProvidedBody = Boolean(
             body.body &&
             typeof body.body === 'string' &&
@@ -2048,7 +1986,7 @@ export function createGatewayServer(options = {}) {
                 });
 
             if (reason) {
-              if (lockRow && promoteReceiptExists(promoteInboxDir, lockRow.id, 'completed') && lockRow.status !== 'COMPLETED') {
+              if (!isSimulation && lockRow && promoteReceiptExists(promoteInboxDir, lockRow.id, 'completed') && lockRow.status !== 'COMPLETED') {
                 const reconciled = rawLines.map(l => {
                   try {
                     const item = JSON.parse(l);
@@ -2072,7 +2010,7 @@ export function createGatewayServer(options = {}) {
               return { errorStatus: 400, errorMsg: `UNROUTABLE_TARGET: Target '${target}' has no mapped repository or repository format is invalid. Explicitly specify a valid repository before promotion.` };
             }
 
-            if (lockRow) {
+            if (lockRow && !isSimulation) {
               const reservedAt = new Date().toISOString();
               const reservedLines = rawLines.map(l => {
                 try {
@@ -2199,6 +2137,12 @@ export function createGatewayServer(options = {}) {
             } finally {
               try { unlinkSync(tmpFile); } catch {}
             }
+          }
+
+          if (isSimulation) {
+            res.writeHead(200);
+            res.end(JSON.stringify({ status: 'SUCCESS', dryRun: true, issue_url: issueUrl, card: cardData }));
+            return;
           }
 
           const ledgerPath = lockLedgerPath;

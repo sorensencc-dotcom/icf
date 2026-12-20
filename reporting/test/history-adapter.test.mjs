@@ -127,6 +127,14 @@ test('new redaction invalidates overlapping summaries without a raw envelope', a
       fromWeek: '2026-W30',
       toWeek: '2026-W37'
     }).isStale, true);
+    assert.deepEqual(Object.keys(store.getTrendSummary({
+      sourceSystem: 'github',
+      sourceId: 'icf-main',
+      categoryId: 'delivery',
+      window: 8,
+      fromWeek: '2026-W30',
+      toWeek: '2026-W37'
+    }).summary).sort(), ['categoryId', 'fromWeek', 'toWeek', 'window']);
     assert.equal(history.getTrend({ categoryId: 'delivery', window: 8 }).state, TREND_RECALCULATING_STATE);
   } finally {
     store.close();

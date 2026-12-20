@@ -1157,6 +1157,12 @@ export function createSnapshotStore({
           weekKey: identity.weekKey,
           reason: 'snapshot_redacted'
         });
+        // Saved summaries embed whole snapshots, so stale is not enough: drop their content.
+        db.prepare(`
+          UPDATE snapshot_trend_summaries
+          SET summary_json = json_object('categoryId', category_id, 'window', window, 'fromWeek', from_week, 'toWeek', to_week)
+          WHERE source_system = ? AND source_id = ? AND category_id = ? AND from_week <= ? AND to_week >= ?
+        `).run(identity.sourceSystem, identity.sourceId, identity.categoryId, identity.weekKey, identity.weekKey);
         const aggregateJson = aggregate === null ? null : canonicalJson(aggregate);
         db.prepare(`
           INSERT INTO snapshot_redactions
