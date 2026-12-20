@@ -1,0 +1,19 @@
+dashboard/daily_status.json
+  s_e8dc9724f0a6f7::t_f621be5734b367 1-8428
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a5f3f5be8144312c0fb201865e68e59cbdeb2be2",
+  "prompts": {},
+  "sessions": {
+    "s_e8dc9724f0a6f7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_e8dc9724f0a6f7",
+        "model": "unknown"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
