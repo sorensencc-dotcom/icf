@@ -153,6 +153,13 @@ export const TOOLFORGE_ROOT = process.env.ICF_TOOLFORGE_ROOT ? resolve(process.e
 if (process.env.ICF_TOOLFORGE_ROOT && !existsSync(TOOLFORGE_ROOT)) {
   throw new Error('ICF_TOOLFORGE_ROOT does not exist: ' + TOOLFORGE_ROOT);
 }
+export function resolveToolforgeScriptsRoot(toolforgeRoot = TOOLFORGE_ROOT, env = process.env) {
+  if (env?.ICF_TOOLFORGE_SCRIPTS_ROOT) return resolve(env.ICF_TOOLFORGE_SCRIPTS_ROOT);
+  const canonical = resolve(toolforgeRoot, 'toolforge/scripts');
+  if (existsSync(canonical)) return canonical;
+  return resolve(toolforgeRoot, 'scripts');
+}
+export const TOOLFORGE_SCRIPTS_ROOT = resolveToolforgeScriptsRoot();
 export const DASHBOARD_DIR = resolve(ROOT, 'dashboard');
 // TRM_INBOX_DIR lets tests mutate a temp ledger instead of the live trm-drive inbox.
 export const trmInboxDir = () => (process.env.TRM_INBOX_DIR ? resolve(process.env.TRM_INBOX_DIR) : resolve(TOOLFORGE_ROOT, 'trm-drive/inbox'));
@@ -161,7 +168,7 @@ export const trmInboxDir = () => (process.env.TRM_INBOX_DIR ? resolve(process.en
 async function refreshTrmLedgerMarkdown() {
   if (process.env.TRM_INBOX_DIR) return;
   try {
-    const { refreshLedgerMarkdown } = await import(pathToFileURL(resolve(TOOLFORGE_ROOT, 'scripts/trm-ingress-watcher.mjs')).href);
+    const { refreshLedgerMarkdown } = await import(pathToFileURL(resolve(TOOLFORGE_SCRIPTS_ROOT, 'trm-ingress-watcher.mjs')).href);
     refreshLedgerMarkdown();
   } catch (err) {
     console.warn('[refreshTrmLedgerMarkdown] Failed to refresh markdown:', err.message);
@@ -1282,7 +1289,7 @@ export function createGatewayServer(options = {}) {
         'run-bot': {
           'kb-sentinel': ['node', [resolve(TOOLFORGE_ROOT, 'scripts/kb-sentinel-bot.mjs')]],
           'notebook-ingester': ['node', [resolve(TOOLFORGE_ROOT, 'scripts/notebook-ingester-bot.mjs')]],
-          'trm-bot': ['node', [resolve(TOOLFORGE_ROOT, 'scripts/trm-bot-runner.mjs')]],
+          'trm-bot': ['node', [resolve(TOOLFORGE_SCRIPTS_ROOT, 'trm-bot-runner.mjs')]],
           'watchlist-miner': ['node', [resolve(TOOLFORGE_ROOT, 'scripts/watchlist-miner-bot.mjs')]],
           'daemon-healer': ['node', [resolve(TOOLFORGE_ROOT, 'scripts/daemon-healer-bot.mjs')]],
           'ironledger-sentinel': ['node', [resolve(TOOLFORGE_ROOT, 'scripts/ironledger-sentinel-bot.mjs')]],
@@ -1917,7 +1924,7 @@ export function createGatewayServer(options = {}) {
           if (!decision.blockedBy) {
             const isDryRun = Boolean(body.dryRun || options.dryRun || process.env.NODE_ENV === 'test' || process.env.VITEST || process.env.TAP);
             try {
-              const { stagePr } = await import(pathToFileURL(resolve(TOOLFORGE_ROOT, 'scripts/trm-stage-pr.mjs')).href);
+              const { stagePr } = await import(pathToFileURL(resolve(TOOLFORGE_SCRIPTS_ROOT, 'trm-stage-pr.mjs')).href);
               stageResult = stagePr(cardId, {
                 dryRun: isDryRun,
                 createBranch: !isDryRun,
@@ -2214,7 +2221,7 @@ export function createGatewayServer(options = {}) {
 
           if (!isDryRun && issueUrl && !issueUrl.includes('mock-')) {
             try {
-              const enricherScript = resolve(TOOLFORGE_ROOT, 'scripts/trm-post-promote-enricher.mjs');
+              const enricherScript = resolve(TOOLFORGE_SCRIPTS_ROOT, 'trm-post-promote-enricher.mjs');
               if (existsSync(enricherScript)) {
                 const child = cp.spawn(process.execPath, [enricherScript, `--card-id=${body.cardId}`, `--issue-url=${issueUrl}`], {
                   detached: true,
@@ -2360,7 +2367,7 @@ export function createGatewayServer(options = {}) {
           const target = body.target || null;
           const stagePr = Boolean(body.stagePr);
 
-          const { processBatchTriage } = await import(pathToFileURL(resolve(TOOLFORGE_ROOT, 'scripts/trm-batch-triage.mjs')).href);
+          const { processBatchTriage } = await import(pathToFileURL(resolve(TOOLFORGE_SCRIPTS_ROOT, 'trm-batch-triage.mjs')).href);
           const results = await processBatchTriage({
             dryRun: isDryRun,
             lane,
