@@ -1,0 +1,34 @@
+docs/ontological-audit-2026-12-23.md
+  s_c23a04915564cd::t_1088f568c3a359 13,25,27
+  s_2972d5780f9bf0::t_2ec95b0b2a0fd6 43
+src/approval.mjs
+  s_c23a04915564cd::t_dd103cbeb77675 5,91-93
+src/server.mjs
+  s_c23a04915564cd::t_21ef20df687a6f 2010-2011,2271-2274
+test/card-lifecycle.test.mjs
+  s_c23a04915564cd::t_79f030c8a1b61f 90-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "53f298a35a81a805a7b2fbd8cc6af9a4e8c7ec32",
+  "prompts": {},
+  "sessions": {
+    "s_2972d5780f9bf0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6673d709-e29f-46d7-9092-045a2b7559c4",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    },
+    "s_c23a04915564cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "411705dc-81b5-499e-8e34-14c3276290a8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
