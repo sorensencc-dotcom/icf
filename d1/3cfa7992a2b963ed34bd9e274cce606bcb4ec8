@@ -1,0 +1,49 @@
+dashboard/index.html
+  s_9b062db8d8b671::t_35ebcd47f2c569 3355,4611,4613-4618,4620
+docs/ontological-audit-2026-12-23.md
+  s_2972d5780f9bf0::t_cf667b08e3c56f 26-34,43-44
+reporting/src/snapshot-store.mjs
+  s_9b062db8d8b671::t_608bd7f4c65be8 1119-1126,1191-1232
+reporting/test/snapshot-store.test.mjs
+  s_9b062db8d8b671::t_5769ebf26fe9bb 421-434
+src/mobile-snapshot.mjs
+  s_9b062db8d8b671::t_6ef1a4a1167d61 17-31,45-46,61-63
+test/card-lifecycle.test.mjs
+  s_c23a04915564cd::t_5c5cedddcbfa42 183-258
+test/gateway.test.mjs
+  s_9b062db8d8b671::t_3f011e32b91982 584-609
+test/trm-backlog-api.test.mjs
+  s_9b062db8d8b671::t_f5c3e1e0ccdc7e 132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d13cfa7992a2b963ed34bd9e274cce606bcb4ec8",
+  "prompts": {},
+  "sessions": {
+    "s_2972d5780f9bf0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6673d709-e29f-46d7-9092-045a2b7559c4",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    },
+    "s_9b062db8d8b671": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "70e16b4b-ec24-4d99-a27b-1b27335de2b2",
+        "model": "auto"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    },
+    "s_c23a04915564cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "411705dc-81b5-499e-8e34-14c3276290a8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
