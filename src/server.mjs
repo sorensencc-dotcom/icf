@@ -80,7 +80,7 @@ function refreshPullRequestsAsync() {
           '--repo', repo,
           '--limit', '25',
           '--state', 'all',
-          '--json', 'number,title,state,url,createdAt,mergedAt,headRefName'
+          '--json', 'number,title,state,url,createdAt,mergedAt,headRefName,body'
         ], {
           cwd: resolve(TOOLFORGE_ROOT),
           encoding: 'utf8',
@@ -404,11 +404,12 @@ export async function buildTrmBacklogCards(inboxBase = trmInboxDir()) {
   // Deduplicate twin cards across batch naming variants (e.g. act-01-* vs act-trm-*)
   const statusRank = (s) => {
     const norm = String(s || '').toUpperCase();
-    if (norm === 'COMPLETED' || norm === 'DONE' || norm === 'CLOSED' || norm === 'CLOSED_NOT_PLANNED' || norm === 'SUPPRESSED_CLOSED_ISSUE') return 5;
-    if (norm === 'IN_PROGRESS') return 4;
-    if (norm === 'APPROVED' || norm === 'PROMOTION_LOCKED') return 3;
+    if (norm === 'COMPLETED' || norm === 'DONE' || norm === 'CLOSED' || norm === 'CLOSED_NOT_PLANNED' || norm === 'SUPPRESSED_CLOSED_ISSUE' || norm === 'ARCHIVED') return 6;
+    if (isRefusedStatus(norm)) return 5;
+    if (norm === 'IN_PROGRESS' || norm === 'PROMOTED') return 4;
+    if (norm === 'APPROVED' || norm === 'PROMOTION_LOCKED' || norm === 'DEFERRED' || norm === 'DEFERRED_YAGNI') return 3;
     if (norm === 'RESEARCH' || norm === 'STAGED_FOR_RESEARCH') return 2;
-    if (norm === 'STAGED' || norm === 'PENDING' || norm === 'HEALED_AND_STAGED') return 1;
+    if (norm === 'STAGED' || norm === 'PENDING' || norm === 'STAGED_FOR_TRIAGE' || norm === 'HEALED_AND_STAGED') return 1;
     return 0;
   };
 
@@ -426,6 +427,7 @@ export async function buildTrmBacklogCards(inboxBase = trmInboxDir()) {
       const primary = statusRank(card.status) >= statusRank(existing.status) ? card : existing;
       const secondary = primary === card ? existing : card;
 
+      const primaryHadIssueUrl = Boolean(primary.issue_url);
       primary.issue_url = primary.issue_url || secondary.issue_url || null;
       primary.pr_url = primary.pr_url || secondary.pr_url || null;
       primary.pr_number = primary.pr_number || secondary.pr_number || null;
@@ -442,7 +444,7 @@ export async function buildTrmBacklogCards(inboxBase = trmInboxDir()) {
       if (!primary.created_date && secondary.created_date) primary.created_date = secondary.created_date;
 
       // Retain the promoted ID if secondary already has issue/PR tracking
-      if (secondary.issue_url && !primary.issue_url) primary.id = secondary.id;
+      if (secondary.issue_url && !primaryHadIssueUrl) primary.id = secondary.id;
 
       primary.alias_ids = Array.from(new Set([
         ...(primary.alias_ids || [primary.id]),
@@ -490,30 +492,27 @@ export function isLoopback(address) {
   return LOOPBACK_ADDRESSES.has(address);
 }
 
-export const DEFAULT_REPO_MAP = {
+const FALLBACK_REPO_MAP = {
   'toolforge': 'sorensencc-dotcom/toolforge',
   'sigil': 'sorensencc-dotcom/sigil',
+  'sigil-repo': 'sorensencc-dotcom/sigil',
   'kb-sync': 'sorensencc-dotcom/kb-sync',
+  'kbsync': 'sorensencc-dotcom/kb-sync',
   'personal-os': 'sorensencc-dotcom/personal-os',
+  'personalos': 'sorensencc-dotcom/personal-os',
   'icf': 'sorensencc-dotcom/icf',
   'rewrite': 'sorensencc-dotcom/rewrite-mcp',
   'rewrite-mcp': 'sorensencc-dotcom/rewrite-mcp',
+  'rewritemcp': 'sorensencc-dotcom/rewrite-mcp',
   'rewrite-docs': 'sorensencc-dotcom/rewrite-docs',
   'ironledger': 'sorensencc-dotcom/IronLedger',
   'IronLedger': 'sorensencc-dotcom/IronLedger',
-  'research': 'sorensencc-dotcom/kb-sync',
-  'cic': 'sorensencc-dotcom/kb-sync',
-  'cic-kb': 'sorensencc-dotcom/kb-sync',
-  'whichllm': 'sorensencc-dotcom/kb-sync',
-  'sandboxes': 'sorensencc-dotcom/kb-sync',
-  'strategic-intelligence': 'sorensencc-dotcom/kb-sync',
-  'cross-fleet': 'sorensencc-dotcom/toolforge',
   'agent-harness': 'sorensencc-dotcom/toolforge',
-  'trm': 'sorensencc-dotcom/toolforge',
   'rewritelabs.io': 'sorensencc-dotcom/rewrite-docs'
 };
 
-export const NON_CODE_TARGETS = new Set([
+const FALLBACK_NON_CODE_TARGETS = [
+  'trm',
   'cic',
   'cic-kb',
   'research',
@@ -521,7 +520,36 @@ export const NON_CODE_TARGETS = new Set([
   'sandboxes',
   'cross-fleet',
   'strategic-intelligence'
-]);
+];
+
+export function loadRepoRegistry(registryPath = process.env.ICF_REPO_REGISTRY_PATH || resolve(TOOLFORGE_ROOT, 'sync-tools/repo-registry.json')) {
+  const repoMap = { ...FALLBACK_REPO_MAP };
+  let nonCode = new Set(FALLBACK_NON_CODE_TARGETS);
+  try {
+    if (existsSync(registryPath)) {
+      const parsed = JSON.parse(readFileSync(registryPath, 'utf8'));
+      if (Array.isArray(parsed?.nonCodeTargets)) {
+        nonCode = new Set(parsed.nonCodeTargets.map((item) => String(item).trim().toLowerCase()).filter(Boolean));
+      }
+      if (parsed?.targets && typeof parsed.targets === 'object') {
+        for (const [key, entry] of Object.entries(parsed.targets)) {
+          if (!entry?.github) continue;
+          repoMap[key] = entry.github;
+          if (Array.isArray(entry.aliases)) {
+            for (const alias of entry.aliases) {
+              if (alias) repoMap[String(alias)] = entry.github;
+            }
+          }
+        }
+      }
+    }
+  } catch {}
+  return { repoMap, nonCodeTargets: nonCode };
+}
+
+const loadedRegistry = loadRepoRegistry();
+export const DEFAULT_REPO_MAP = loadedRegistry.repoMap;
+export const NON_CODE_TARGETS = loadedRegistry.nonCodeTargets;
 
 export function resolveTargetRepo(targetOrDomain) {
   if (!targetOrDomain) return null;
@@ -679,7 +707,11 @@ function createReportingHistory(options = {}) {
       if (!weekKey) continue;
       weeks.add(weekKey);
       for (const category of CATEGORY_REGISTRY.categories) {
-        store.upsertSnapshot({ sourceSystem, sourceId, weekKey, categoryId: category.id }, { schemaVersion: '1.0', report });
+        try {
+          store.upsertSnapshot({ sourceSystem, sourceId, weekKey, categoryId: category.id }, { schemaVersion: '1.0', report });
+        } catch {
+          // One redacted or failing category must not skip the remaining categories for that week.
+        }
       }
     } catch {
       // Invalid history stays unavailable; current latest endpoint owns its error semantics.
@@ -693,7 +725,7 @@ function createReportingHistory(options = {}) {
       }
     }
   }
-  return { store, historyAdapter };
+  return { store, historyAdapter, sourceSystem, sourceId };
 }
 
 const createRetroTransport = (filePath) => new LocalFileAdapterTransport({
@@ -824,7 +856,8 @@ export function prReferencesCard(card, pr) {
   const escape = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   if (card.id && new RegExp(`(^|[/_-])${escape(card.id)}($|[/_])`, 'i').test(branch)) return true;
   if (!issue) return false;
-  return new RegExp(`\\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?\\s+#${issue[2]}\\b`, 'i').test(String(pr.title || ''));
+  const issueRefPattern = new RegExp(`\\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?\\s+#${issue[2]}\\b`, 'i');
+  return issueRefPattern.test(String(pr.title || '')) || issueRefPattern.test(String(pr.body || ''));
 }
 
 export function promoteRefusalReason({
@@ -1865,8 +1898,9 @@ export function createGatewayServer(options = {}) {
           const ledgerPath = resolve(inboxDir, 'ledger.jsonl');
           const lockPath = `${ledgerPath}.lock`;
           const seatsLockPath = `${writerSeatsPath(inboxDir)}.lock`;
-          // A caller-requested dry run is a simulation: it must never write the ledger.
-          const isSimulation = Boolean(body.dryRun);
+          // A caller or server dry run is a simulation: it must never write the ledger.
+          const isDryRun = Boolean(body.dryRun || options.dryRun);
+          const isMockExternal = Boolean(options.mockExternal || process.env.NODE_ENV === 'test' || process.env.VITEST || process.env.TAP);
 
           const { card, decision, patch, updatedCard } = withDiskLockSync(lockPath, () => {
             let foundCard = null;
@@ -1884,7 +1918,7 @@ export function createGatewayServer(options = {}) {
               return { card: foundCard, decision: nextDecision, patch: null, updatedCard: null };
             }
             const nextPatch = approvalPatch();
-            if (isSimulation) {
+            if (isDryRun) {
               return { card: foundCard, decision: nextDecision, patch: nextPatch, updatedCard: { ...foundCard, ...nextPatch } };
             }
             let patchedCard = null;
@@ -1912,21 +1946,49 @@ export function createGatewayServer(options = {}) {
           invalidateTrmBacklogCache();
 
           let staged = false;
-          let stageError = null;
           let stageResult = null;
           if (!decision.blockedBy) {
-            const isDryRun = Boolean(body.dryRun || options.dryRun || process.env.NODE_ENV === 'test' || process.env.VITEST || process.env.TAP);
+            const stageDryRun = isDryRun || isMockExternal;
             try {
               const { stagePr } = await import(pathToFileURL(resolve(TOOLFORGE_ROOT, 'scripts/trm-stage-pr.mjs')).href);
               stageResult = stagePr(cardId, {
-                dryRun: isDryRun,
-                createBranch: !isDryRun,
+                dryRun: stageDryRun,
+                createBranch: !stageDryRun,
                 inboxDir,
                 ledgerPath
               });
               staged = true;
             } catch (err) {
-              stageError = err.message;
+              if (!isDryRun && existsSync(ledgerPath)) {
+                withDiskLockSync(lockPath, () => {
+                  const rawLines = readFileSync(ledgerPath, 'utf8').split('\n').filter(Boolean);
+                  const rolledBack = rawLines.map((line) => {
+                    try {
+                      const item = JSON.parse(line);
+                      if (item.id !== cardId) return line;
+                      delete item.approved;
+                      delete item.promotion_locked;
+                      delete item.approved_at;
+                      return JSON.stringify(item);
+                    } catch {
+                      return line;
+                    }
+                  });
+                  const tmpPath = `${ledgerPath}.${process.pid}.${Date.now()}.tmp`;
+                  writeFileSync(tmpPath, rolledBack.join('\n') + '\n', 'utf8');
+                  renameSync(tmpPath, ledgerPath);
+                });
+                invalidateTrmBacklogCache();
+              }
+              res.writeHead(502);
+              res.end(JSON.stringify({
+                status: 'ERROR',
+                error: `Staging failed: ${err.message}`,
+                staged: false,
+                stage_error: err.message,
+                card_id: cardId
+              }));
+              return;
             }
           }
 
@@ -1935,19 +1997,19 @@ export function createGatewayServer(options = {}) {
             target: updatedCard?.target || card.target || null,
             blocked_by: decision.blockedBy,
             staged,
-            stage_error: stageError,
+            stage_error: null,
             approved_at: patch.approved_at
           };
-          if (!isSimulation) broadcastSseEvent('action.promoted', payload);
+          if (!isDryRun) broadcastSseEvent('action.promoted', payload);
           res.writeHead(200);
           res.end(JSON.stringify({
             status: 'SUCCESS',
-            ...(isSimulation ? { dryRun: true } : {}),
+            ...(isDryRun ? { dryRun: true } : {}),
             event: 'action.promoted',
             card: updatedCard,
             staged,
             blocked_by: decision.blockedBy,
-            stage_error: stageError,
+            stage_error: null,
             results: stageResult
           }));
         } catch (err) {
@@ -1974,8 +2036,9 @@ export function createGatewayServer(options = {}) {
             renameSync(tmpPath, lockLedgerPath);
           };
 
-          // A caller-requested dry run is a simulation: it must never write the ledger.
-          const isSimulation = Boolean(body.dryRun);
+          // A caller or server dry run is a simulation: it must never write the ledger.
+          const isDryRun = Boolean(body.dryRun || options.dryRun);
+          const isMockExternal = Boolean(options.mockExternal || process.env.NODE_ENV === 'test' || process.env.VITEST || process.env.TAP);
 
           const hasUserProvidedBody = Boolean(
             body.body &&
@@ -2019,7 +2082,7 @@ export function createGatewayServer(options = {}) {
                 });
 
             if (reason) {
-              if (!isSimulation && lockRow && promoteReceiptExists(promoteInboxDir, lockRow.id, 'completed') && lockRow.status !== 'COMPLETED') {
+              if (!isDryRun && lockRow && promoteReceiptExists(promoteInboxDir, lockRow.id, 'completed') && lockRow.status !== 'COMPLETED') {
                 const reconciled = rawLines.map(l => {
                   try {
                     const item = JSON.parse(l);
@@ -2043,7 +2106,7 @@ export function createGatewayServer(options = {}) {
               return { errorStatus: 400, errorMsg: `UNROUTABLE_TARGET: Target '${target}' has no mapped repository or repository format is invalid. Explicitly specify a valid repository before promotion.` };
             }
 
-            if (!isSimulation) {
+            if (!isDryRun) {
               const reservedAt = new Date().toISOString();
               // A card stored outside the ledger gets a row, so the lock and the outcome have a home.
               const lines = lockRow ? rawLines : [...rawLines, JSON.stringify(ledgerRowFromCard(cardId, cardData))];
@@ -2060,7 +2123,7 @@ export function createGatewayServer(options = {}) {
               writeLedgerAtomic(reservedLines);
             }
 
-            return { refused: false, cardData, target, repo, addedRow: !lockRow && !isSimulation };
+            return { refused: false, cardData, target, repo, addedRow: !lockRow && !isDryRun };
           });
 
           if (preflight.refused) {
@@ -2104,10 +2167,15 @@ export function createGatewayServer(options = {}) {
           }
           const labelList = Array.isArray(body.labels) ? body.labels.filter(Boolean) : (body.labels ? String(body.labels).split(',').map(s => s.trim()).filter(Boolean) : ['enhancement']);
 
-          const isDryRun = Boolean(body.dryRun || options.dryRun || process.env.NODE_ENV === 'test' || process.env.VITEST || process.env.TAP);
           let issueUrl = null;
 
           if (isDryRun) {
+            res.writeHead(200);
+            res.end(JSON.stringify({ status: 'SUCCESS', dryRun: true, issue_url: null, card: cardData }));
+            return;
+          }
+
+          if (isMockExternal) {
             issueUrl = `https://github.com/${repo}/issues/mock-${Date.now()}`;
           } else {
             const tmpDir = os.tmpdir();
@@ -2175,12 +2243,6 @@ export function createGatewayServer(options = {}) {
             }
           }
 
-          if (isSimulation) {
-            res.writeHead(200);
-            res.end(JSON.stringify({ status: 'SUCCESS', dryRun: true, issue_url: issueUrl, card: cardData }));
-            return;
-          }
-
           const ledgerPath = lockLedgerPath;
           let updatedCard = null;
           if (existsSync(ledgerPath)) {
@@ -2212,7 +2274,7 @@ export function createGatewayServer(options = {}) {
             updatedCard = { id: body.cardId, status: 'IN_PROGRESS', issue_url: issueUrl };
           }
 
-          if (!isDryRun && issueUrl && !issueUrl.includes('mock-')) {
+          if (!isMockExternal && issueUrl && !issueUrl.includes('mock-')) {
             try {
               const enricherScript = resolve(TOOLFORGE_ROOT, 'scripts/trm-post-promote-enricher.mjs');
               if (existsSync(enricherScript)) {
@@ -2252,7 +2314,8 @@ export function createGatewayServer(options = {}) {
           const lockLedgerPath = resolve(promoteInboxDir, 'ledger.jsonl');
 
           const lockPath = `${lockLedgerPath}.lock`;
-          const isSimulation = Boolean(body.dryRun);
+          const isDryRun = Boolean(body.dryRun || options.dryRun);
+          const isMockExternal = Boolean(options.mockExternal || process.env.NODE_ENV === 'test');
           const updateRows = (update) => {
             if (!existsSync(lockLedgerPath)) return;
             const rows = readFileSync(lockLedgerPath, 'utf8').split('\n').filter(Boolean).map((line) => {
@@ -2285,7 +2348,7 @@ export function createGatewayServer(options = {}) {
             if (reservationActive(lockRow.spiking_at, SPIKE_RESERVATION_TTL_MS)) return 'spike already in progress';
             if (reservationActive(lockRow.promoting_at, PROMOTE_RESERVATION_TTL_MS)) return 'promotion already in progress';
             if (isTerminalStatus(lockRow.status) || lockRow.completed_at) return `card status is ${lockRow.status}`;
-            if (!isSimulation) {
+            if (!isDryRun) {
               updateRows((item) => {
                 item.spiking_at = new Date().toISOString();
                 item.spiking_pid = process.pid;
@@ -2305,8 +2368,6 @@ export function createGatewayServer(options = {}) {
             ...(archivedCard || {})
           };
 
-          const isDryRun = Boolean(body.dryRun || options.dryRun || process.env.NODE_ENV === 'test');
-
           const outputDir = resolve(kbSyncRoot, 'wiki/research');
           const outboxDir = resolve(promoteInboxDir, 'outbox');
 
@@ -2316,11 +2377,11 @@ export function createGatewayServer(options = {}) {
               outputDir,
               outboxDir,
               writeReceipt: true,
-              commentOnIssue: !isDryRun && Boolean(cardData.issue_url),
-              dryRun: isDryRun
+              commentOnIssue: !(isDryRun || isMockExternal) && Boolean(cardData.issue_url),
+              dryRun: isDryRun || isMockExternal
             });
           } catch (err) {
-            if (!isSimulation) {
+            if (!isDryRun) {
               withDiskLockSync(lockPath, () => updateRows((item) => {
                 delete item.spiking_at;
                 delete item.spiking_pid;
@@ -2329,7 +2390,7 @@ export function createGatewayServer(options = {}) {
             throw err;
           }
 
-          if (!isSimulation) {
+          if (!isDryRun) {
             withDiskLockSync(lockPath, () => updateRows((item) => {
               delete item.spiking_at;
               delete item.spiking_pid;
@@ -2342,7 +2403,7 @@ export function createGatewayServer(options = {}) {
           }
 
           res.writeHead(200);
-          res.end(JSON.stringify({ status: 'SUCCESS', ...(isSimulation ? { dryRun: true } : {}), result: spikeResult }));
+          res.end(JSON.stringify({ status: 'SUCCESS', ...(isDryRun ? { dryRun: true } : {}), result: spikeResult }));
         } catch (err) {
           res.writeHead(500);
           res.end(JSON.stringify({ status: 'ERROR', error: err.message }));
@@ -2354,11 +2415,36 @@ export function createGatewayServer(options = {}) {
         res.setHeader('Content-Type', 'application/json; charset=UTF-8');
         try {
           const body = await parseJsonBody(req);
-          const isDryRun = Boolean(body.dryRun || options.dryRun || process.env.NODE_ENV === 'test');
-          const lane = body.lane || 'all';
-          const limit = body.limit || null;
-          const target = body.target || null;
+          const isDryRun = Boolean(body.dryRun || options.dryRun || options.mockExternal || process.env.NODE_ENV === 'test');
+          const lane = String(body.lane || 'all').trim().toLowerCase();
+          if (!['all', 'spikes', 'coding'].includes(lane)) {
+            res.writeHead(400);
+            res.end(JSON.stringify({ status: 'ERROR', error: `Invalid batch-triage lane: ${body.lane}` }));
+            return;
+          }
+          const limit = body.limit === undefined || body.limit === null || body.limit === '' ? null : Number(body.limit);
+          if (limit !== null && (!Number.isInteger(limit) || limit <= 0)) {
+            res.writeHead(400);
+            res.end(JSON.stringify({ status: 'ERROR', error: `Invalid batch-triage limit: ${body.limit}` }));
+            return;
+          }
+          const target = body.target ? String(body.target).trim() : null;
           const stagePr = Boolean(body.stagePr);
+          const inboxDir = trmInboxDir();
+          if (target && (stagePr || lane === 'coding' || lane === 'all')) {
+            const seatsLockPath = `${writerSeatsPath(inboxDir)}.lock`;
+            const seats = withDiskLockSync(seatsLockPath, () => readWriterSeats(inboxDir));
+            const blockedBy = writerBlock(seats, target);
+            if (blockedBy) {
+              res.writeHead(409);
+              res.end(JSON.stringify({
+                status: 'CONFLICT',
+                error: `Dispatch blocked. ${blockedBy} is the writer on ${target}.`,
+                blocked_by: blockedBy
+              }));
+              return;
+            }
+          }
 
           const { processBatchTriage } = await import(pathToFileURL(resolve(TOOLFORGE_ROOT, 'scripts/trm-batch-triage.mjs')).href);
           const results = await processBatchTriage({
@@ -2366,7 +2452,8 @@ export function createGatewayServer(options = {}) {
             lane,
             limit,
             target,
-            stagePr
+            stagePr,
+            inboxDir
           });
           await refreshTrmLedgerMarkdown();
           invalidateTrmBacklogCache();
@@ -2385,30 +2472,61 @@ export function createGatewayServer(options = {}) {
         try {
           const body = await parseJsonBody(req);
           const cardId = body.cardId;
-          const isDryRun = Boolean(body.dryRun || options.dryRun || process.env.NODE_ENV === 'test');
+          if (!cardId) {
+            res.writeHead(400);
+            res.end(JSON.stringify({ status: 'ERROR', error: 'cardId is required' }));
+            return;
+          }
+          const isDryRun = Boolean(body.dryRun || options.dryRun || options.mockExternal || process.env.NODE_ENV === 'test');
           const createBranch = Boolean(body.createBranch);
 
           const promoteInboxDir = trmInboxDir();
           const lockLedgerPath = resolve(promoteInboxDir, 'ledger.jsonl');
-          let stageCard = null;
-          if (cardId && existsSync(lockLedgerPath)) {
-            for (const line of readFileSync(lockLedgerPath, 'utf8').split('\n')) {
-              if (!line || !line.includes(String(cardId))) continue;
-              try {
-                const item = JSON.parse(line);
-                if (item.id === cardId) stageCard = item;
-              } catch {}
+          const lockPath = `${lockLedgerPath}.lock`;
+          const seatsLockPath = `${writerSeatsPath(promoteInboxDir)}.lock`;
+          const gate = withDiskLockSync(lockPath, () => {
+            let stageCard = null;
+            if (existsSync(lockLedgerPath)) {
+              for (const line of readFileSync(lockLedgerPath, 'utf8').split('\n')) {
+                if (!line || !line.includes(String(cardId))) continue;
+                try {
+                  const item = JSON.parse(line);
+                  if (item.id === cardId) stageCard = item;
+                } catch {}
+              }
             }
-          }
-          const blockedBy = writerBlock(readWriterSeats(promoteInboxDir), stageCard?.target || stageCard?.domain || body.target);
-          if (blockedBy) {
-            res.writeHead(409);
-            res.end(JSON.stringify({
-              status: 'CONFLICT',
-              error: `Dispatch blocked. ${blockedBy} is the writer on ${stageCard?.target || body.target || 'that repo'}.`,
-              blocked_by: blockedBy,
-              card_id: cardId
-            }));
+            const archivedCard = loadArchivedCard(cardId, stageCard, promoteInboxDir);
+            const cardData = stageCard || archivedCard;
+            if (!cardData) {
+              return { status: 404, body: { status: 'ERROR', error: `Card '${cardId}' was not found in the ledger or any card store.` } };
+            }
+            if (reservationActive(cardData.promoting_at, PROMOTE_RESERVATION_TTL_MS)) {
+              return { status: 409, body: { status: 'CONFLICT', error: 'stage-pr refused: promotion already in progress', card_id: cardId } };
+            }
+            if (reservationActive(cardData.spiking_at, SPIKE_RESERVATION_TTL_MS)) {
+              return { status: 409, body: { status: 'CONFLICT', error: 'stage-pr refused: spike already in progress', card_id: cardId } };
+            }
+            if (isClosedStatus(cardData.status) || isCompletedStatus(cardData.status) || isRefusedStatus(cardData.status)) {
+              return { status: 409, body: { status: 'CONFLICT', error: `stage-pr refused: card status is ${cardData.status}`, card_id: cardId } };
+            }
+            const seats = withDiskLockSync(seatsLockPath, () => readWriterSeats(promoteInboxDir));
+            const blockedBy = writerBlock(seats, cardData.target || cardData.domain || body.target);
+            if (blockedBy) {
+              return {
+                status: 409,
+                body: {
+                  status: 'CONFLICT',
+                  error: `Dispatch blocked. ${blockedBy} is the writer on ${cardData.target || body.target || 'that repo'}.`,
+                  blocked_by: blockedBy,
+                  card_id: cardId
+                }
+              };
+            }
+            return { ok: true };
+          });
+          if (!gate.ok) {
+            res.writeHead(gate.status);
+            res.end(JSON.stringify(gate.body));
             return;
           }
           const { stagePr } = await import(pathToFileURL(resolve(TOOLFORGE_ROOT, 'scripts/trm-stage-pr.mjs')).href);
@@ -2434,6 +2552,12 @@ export function createGatewayServer(options = {}) {
         res.setHeader('Content-Type', 'application/json; charset=UTF-8');
         try {
           const data = await retroTransport.fetch();
+          const weekKey = data?.weekKey || (data?.date ? isoWeekKey(data.date) : null);
+          if (weekKey && reportingHistory.store.isWeekRedacted?.(weekKey, { sourceSystem: reportingHistory.sourceSystem, sourceId: reportingHistory.sourceId })) {
+            res.writeHead(503);
+            res.end(JSON.stringify({ status: 'UNAVAILABLE', error: 'Weekly retro report has been redacted' }));
+            return;
+          }
           res.writeHead(200);
           res.end(JSON.stringify({ status: 'SUCCESS', data }));
         } catch (err) {
@@ -2449,6 +2573,12 @@ export function createGatewayServer(options = {}) {
           res.setHeader('Content-Type', 'application/json; charset=UTF-8');
           try {
             const data = await retroTransport.fetch();
+            const weekKey = data?.weekKey || (data?.date ? isoWeekKey(data.date) : null);
+            if (weekKey && reportingHistory.store.isWeekRedacted?.(weekKey, { sourceSystem: reportingHistory.sourceSystem, sourceId: reportingHistory.sourceId })) {
+              res.writeHead(503);
+              res.end(JSON.stringify({ status: 'UNAVAILABLE', error: 'Weekly retro report has been redacted' }));
+              return;
+            }
             res.writeHead(200);
             res.end(JSON.stringify({ status: 'SUCCESS', data: Array.isArray(data[projection]) ? data[projection] : [] }));
             return;

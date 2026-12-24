@@ -14,6 +14,21 @@ function verifySignature(manifest, signature, key) {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
+function reportRevision(report) {
+  if (report?.weekKey) return report.weekKey;
+  if (report?.date) {
+    const value = new Date(`${report.date}T00:00:00.000Z`);
+    if (!Number.isNaN(value.getTime())) {
+      const thursday = new Date(value);
+      thursday.setUTCDate(value.getUTCDate() + 4 - (value.getUTCDay() || 7));
+      const yearStart = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 1));
+      return `${thursday.getUTCFullYear()}-W${String(Math.ceil((((thursday - yearStart) / 86400000) + 1) / 7)).padStart(2, '0')}`;
+    }
+    return String(report.date);
+  }
+  return 'unknown';
+}
+
 export function createMobileSnapshotService({ reportPath, signingKey = process.env.ICF_SNAPSHOT_SIGNING_KEY, authToken = process.env.ICF_MOBILE_AUTH_TOKEN, staleAfterMs = DEFAULT_STALE_AFTER_MS, now = () => Date.now(), readReport = readWeeklyRetro } = {}) {
   if (!signingKey) throw new Error('ICF_SNAPSHOT_SIGNING_KEY is required');
   if (!authToken) throw new Error('ICF_MOBILE_AUTH_TOKEN is required');
@@ -27,7 +42,8 @@ export function createMobileSnapshotService({ reportPath, signingKey = process.e
       try {
         const report = await readReport(reportPath);
         const createdAt = new Date(now()).toISOString();
-        const manifest = { schema_version: MOBILE_SCHEMA_VERSION, snapshot_id: `${createdAt}:${report.weekKey || 'weekly-retro'}`, created_at: createdAt, source_revision: report.weekKey || 'unknown' };
+        const revision = reportRevision(report);
+        const manifest = { schema_version: MOBILE_SCHEMA_VERSION, snapshot_id: `${createdAt}:${revision === 'unknown' ? 'weekly-retro' : revision}`, created_at: createdAt, source_revision: revision };
         current = { manifest, data: report, signature: signManifest({ ...manifest, data: report }, signingKey) };
         lastFailure = null;
         return current;
@@ -42,7 +58,9 @@ export function createMobileSnapshotService({ reportPath, signingKey = process.e
   }
 
   async function getSnapshot() {
-    if (!current) await refresh();
+    if (!current || Math.max(0, now() - Date.parse(current.manifest.created_at)) > staleAfterMs) {
+      await refresh();
+    }
     if (!current) return null;
     const ageMs = Math.max(0, now() - Date.parse(current.manifest.created_at));
     return { ...current, freshness: ageMs <= staleAfterMs ? 'fresh' : 'stale', age_ms: ageMs, last_failure: lastFailure };

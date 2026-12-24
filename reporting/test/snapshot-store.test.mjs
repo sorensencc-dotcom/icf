@@ -418,6 +418,20 @@ test('publication boundary validates and persists an explicit local snapshot', a
   });
 });
 
+test('redactReport redacts all categories for a week and marks the week redacted', async () => {
+  await withStore(store => {
+    store.upsertSnapshot(identity({ categoryId: 'delivery' }), envelope({ report: { metrics: { commits: 5 } } }));
+    store.upsertSnapshot(identity({ categoryId: 'quality' }), envelope({ report: { metrics: { commits: 5 } } }));
+    assert.equal(store.isWeekRedacted('2026-W37'), false);
+
+    const redactions = store.redactReport({ sourceSystem: 'github', sourceId: 'icf-main', weekKey: '2026-W37' }, 'report-level redaction');
+    assert.equal(redactions.length, 2);
+    assert.equal(store.isWeekRedacted('2026-W37'), true);
+    assert.equal(store.getSnapshot(identity({ categoryId: 'delivery' })).redacted, true);
+    assert.equal(store.getSnapshot(identity({ categoryId: 'quality' })).redacted, true);
+  });
+});
+
 test('reporting server publishes only when an explicit local store is configured', async t => {
   await withStore(async store => {
     const server = createReportingServer({ snapshotStore: store, snapshotIdentity: identity() });

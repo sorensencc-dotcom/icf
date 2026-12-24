@@ -23,6 +23,15 @@ The findings below describe the code before these changes. Line numbers refer to
 - R7: a missing weekly retro returns 503 instead of the test fixture.
 - R9: the three broken button targets point at existing scripts, and `run-task` passes the task folder.
 - R4: an active spike blocks `/approve` and `/promote`, and `/run-spike` loads its engine before it reserves the card.
+- R3: `statusRank` ranks completed/closed/archived and refused/quarantined statuses above `STAGED`, twin-merge retains the promoted ID when the secondary has `issue_url`, and `prReferencesCard` matches `Closes #N` / `Fixes #N` / `Resolves #N` in PR bodies.
+- R4: `options.dryRun` no longer writes `mock-...` or `IN_PROGRESS` in `/promote` (tests that mock GitHub use `options.mockExternal`); `/approve` rolls back its approval lock and returns 502 if `stagePr` throws; `/stage-pr` gates missing, closed, completed, refused, and reserved cards under the ledger lock.
+- R5: `/batch-triage` forwards `inboxDir: trmInboxDir()` to `processBatchTriage` (note `C:\dev\scripts\trm-batch-triage.mjs` itself still derives its inbox from `TRM_DEV_ROOT` unless updated separately).
+- R6: `loadRepoRegistry` loads `DEFAULT_REPO_MAP` and `NON_CODE_TARGETS` from `sync-tools/repo-registry.json` with fallback, so `sigil-repo`/`kbsync`/`personalos`/`rewritemcp` resolve and `trm` is treated as non-code.
+- R4: `/batch-triage` validates `lane`, `limit`, and writer-seat blocks when `target` is specified.
+- R7: `dashboard/index.html` renders `Unknown`/`UNAVAILABLE` instead of `0.0h ago`, `92`, `588 KB`, or `5` when live fields are absent, and labels pruner dry runs as `DRY RUN`.
+- R8: `createReportingHistory` isolates per-category `upsertSnapshot` failures so one redacted category does not skip the remaining categories for that week.
+- R10: `createMobileSnapshotService` refreshes stale snapshots in `getSnapshot()` and derives `source_revision` from `report.date` when `weekKey` is absent; untracked `graft/.cache/session/*.json` from git.
+- R8: `snapshot-store.mjs` adds `redactReport` and `isWeekRedacted`, cleans `snapshot_trend_summaries` even when a redaction tombstone already exists, and `/api/reporting/weekly-retro` (and its projections) returns `503` when the served report's week is redacted.
 
 **Not verified**
 
@@ -31,14 +40,8 @@ The findings below describe the code before these changes. Line numbers refer to
 **Deferred**
 
 - R1: one owner for `icf/src`, and one toolforge checkout. This needs a decision about both repositories.
-- R3: twin-merge ranking, and `Closes #N` in PR descriptions.
-- R4: `/promote` in server or environment dry-run mode still writes a mock URL and `IN_PROGRESS`.
-- R4: gates on `/stage-pr` and `/batch-triage`, and the approval lock that survives a staging failure.
-- R5: `/batch-triage` still ignores the configured inbox.
-- R6: loading targets from `repo-registry.json`.
-- R7: invented Trail telemetry and dashboard health defaults. An existing test asserts the Trail floors.
-- R8: redaction by report. No production caller of `redactSnapshot` was found.
-- R9: the Node 24 pilot requirement. R10: duplicated feeds and pages.
+- R7: invented Trail telemetry floors (`test/trail-telemetry.test.mjs` asserts them).
+- R9: the Node 24 pilot requirement. R10: remaining duplicated feeds and pages.
 
 **Tests:** The reporting suite passes (94/94). In the root suite, the three race tests that failed before now pass, as do eleven new tests in `test/card-lifecycle.test.mjs`. Thirteen failures remain, and all of them failed before the changes: eleven toolforge pilot tests, probably because the pilots require Node 24 and this machine runs v26.14.0 (inferred from the `RUNTIME_UNAVAILABLE` and 503 results); `getTrailTelemetry`; and `trm-backlog-dedup`, which imports a missing export from `C:\dev\scripts\trm-ingress-watcher.mjs`. Four tests (gateway dispatch, clipboard, batch-triage, and approve) failed in parallel runs and passed when run alone. No scheduled task or bot was run, and the only live write request was the rejected one above.
 

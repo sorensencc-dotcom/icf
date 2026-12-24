@@ -129,7 +129,7 @@ async function withPromoteInbox(rows, receiptIds, fn) {
   }
   const previous = process.env.TRM_INBOX_DIR;
   process.env.TRM_INBOX_DIR = inboxDir;
-  const server = createGatewayServer({ dryRun: true });
+  const server = createGatewayServer({ mockExternal: true });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const promote = (cardId) => fetch(`${baseUrl}/api/reporting/trm-backlog/promote`, {

@@ -581,3 +581,29 @@ test('Webhook trigger enforces single-flight coalescing, force override, failure
     await new Promise((resolve) => alertReceiver.close(resolve));
   }
 });
+
+test('gateway refuses to serve latest-weekly-retro.json when its week is redacted', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'icf-gateway-redacted-retro-'));
+  const reportPath = join(directory, 'latest-weekly-retro.json');
+  const fixture = JSON.parse(await readFile(new URL('../reporting/test/fixtures/valid-report.json', import.meta.url), 'utf8'));
+  await writeFile(reportPath, JSON.stringify({ ...fixture, date: '2026-09-14' }));
+
+  const store = createSnapshotStore({ databasePath: join(directory, 'snapshots.sqlite') });
+  store.upsertSnapshot(
+    { sourceSystem: 'icf', sourceId: 'weekly-retro', weekKey: '2026-W38', categoryId: 'delivery' },
+    { schemaVersion: '1.0', report: { ...fixture, date: '2026-09-14' } }
+  );
+  store.redactReport({ sourceSystem: 'icf', sourceId: 'weekly-retro', weekKey: '2026-W38' }, 'privacy request');
+
+  const server = createGatewayServer({ reportDirectory: directory, reportPath, snapshotStore: store, disableWatcher: true });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/reporting/weekly-retro`);
+    assert.equal(res.status, 503);
+    const body = await res.json();
+    assert.equal(body.status, 'UNAVAILABLE');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    store.close();
+  }
+});
