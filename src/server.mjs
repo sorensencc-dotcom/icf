@@ -18,6 +18,10 @@ import { skillId } from './toolforge-skill-command.mjs';
 import { scorePriorityIndex } from './priority-index.mjs';
 import { approvalPatch, decideApproval, displaySeats, readWriterSeats, writeWriterSeat, writerBlock, writerSeatsPath } from './approval.mjs';
 import { withDiskLockSync } from './disk-lock.mjs';
+import {
+  isClosedStatus, isCompletedStatus, isKnownStatus, isQuarantinedStatus, isRefusedStatus, isTerminalStatus,
+  PROMOTE_RESERVATION_TTL_MS, reservationActive, SPIKE_RESERVATION_TTL_MS
+} from './card-lifecycle.mjs';
 
 let prCache = { timestamp: 0, prs: [] };
 let prFetchInProgress = false;
@@ -182,11 +186,6 @@ export async function buildTrmBacklogCards(inboxBase = trmInboxDir()) {
     const ms = new Date(compact).getTime();
     return Number.isFinite(ms) ? ms : 0;
   };
-  const isTerminalStatus = (s) => {
-    const norm = String(s || '').toUpperCase();
-    return norm === 'COMPLETED' || norm === 'DONE' || norm === 'ARCHIVED' || norm === 'REJECTED' || norm === 'FAILED' || norm === 'CLOSED_NOT_PLANNED' || norm === 'CLOSED' || norm === 'SUPPRESSED_CLOSED_ISSUE';
-  };
-
   const receiptPromises = [];
   for (const dir of [completedOutboxDir, outboxDir]) {
     if (existsSync(dir)) {
@@ -382,34 +381,12 @@ export async function buildTrmBacklogCards(inboxBase = trmInboxDir()) {
   const prs = getPullRequests();
   for (const card of cards) {
     let matchedPr = null;
+    // A recorded PR URL is authoritative. PR numbers repeat across repositories.
     if (card.pr_url) {
       const urlTrimmed = card.pr_url.trim().toLowerCase();
       matchedPr = prs.find(p => p.url && p.url.trim().toLowerCase() === urlTrimmed);
-      if (!matchedPr && card.pr_number) {
-        matchedPr = prs.find(p => p.number === Number(card.pr_number));
-      }
-    }
-    if (!matchedPr) {
-      matchedPr = prs.find(p => {
-        if (card.pr_branch && p.headRefName === card.pr_branch) return true;
-        if (card.id && p.headRefName && p.headRefName.includes(card.id)) return true;
-        if (card.issue_url) {
-          const issueNum = card.issue_url.split('/').pop();
-          if (issueNum) {
-            const issueRegex = new RegExp(`(?:closes|fixes|resolves)?\\s*#${issueNum}\\b`, 'i');
-            if (issueRegex.test(p.title)) return true;
-          }
-        }
-        if (card.id) {
-          const slug = card.id.replace(/^act-\d*-?/, '').replace(/[-_]/g, ' ').toLowerCase();
-          if (slug.length > 5 && p.title.toLowerCase().includes(slug)) return true;
-        }
-        if (card.intent) {
-          const intentSlug = card.intent.replace(/_/g, ' ').toLowerCase();
-          if (intentSlug.length > 5 && p.title.toLowerCase().includes(intentSlug)) return true;
-        }
-        return false;
-      });
+    } else {
+      matchedPr = prs.find(p => prReferencesCard(card, p));
     }
     if (matchedPr) {
       card.pr_url = matchedPr.url;
@@ -719,8 +696,8 @@ function createReportingHistory(options = {}) {
   return { store, historyAdapter };
 }
 
-const retroTransport = new LocalFileAdapterTransport({
-  filePath: RETRO_PATH,
+const createRetroTransport = (filePath) => new LocalFileAdapterTransport({
+  filePath,
   parse: (raw) => JSON.parse(raw)
 });
 
@@ -833,7 +810,22 @@ export function findCompletedAliasId(cardId, ledgerRows = []) {
   return null;
 }
 
-const INSUFFICIENT_PROMOTE_STATUS = /^(REJECTED|FAILED|QUARANTINED)/i;
+// A PR belongs to a card only through an explicit reference: its recorded branch,
+// the card id as a whole token in the branch name, or a closing keyword for the
+// card's issue. The PR must also be in the card's repository when that is known.
+// Title wording alone is not a reference.
+export function prReferencesCard(card, pr) {
+  const issue = String(card.issue_url || '').match(/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)/i);
+  const cardRepo = issue ? issue[1] : (String(card.repo || '').includes('/') ? card.repo : null);
+  const prRepo = String(pr.url || '').match(/github\.com\/([^/]+\/[^/]+)\/pull\//i);
+  if (cardRepo && prRepo?.[1].toLowerCase() !== cardRepo.toLowerCase()) return false;
+  const branch = String(pr.headRefName || '');
+  if (card.pr_branch && branch === card.pr_branch) return true;
+  const escape = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (card.id && new RegExp(`(^|[/_-])${escape(card.id)}($|[/_])`, 'i').test(branch)) return true;
+  if (!issue) return false;
+  return new RegExp(`\\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?\\s+#${issue[2]}\\b`, 'i').test(String(pr.title || ''));
+}
 
 export function promoteRefusalReason({
   cardId,
@@ -851,26 +843,34 @@ export function promoteRefusalReason({
       return `card already promoted via alias ${activeAlias.id}: ${activeAlias.issue_url || activeAlias.pr_url || 'in progress'}`;
     }
   }
-  if (!hasUserProvidedBody) {
-    if (lockRow?.promotion_locked || lockRow?.approved || cardData.promotion_locked || cardData.approved) {
-      return 'card is approval-locked';
-    }
-    if (cardBodyFetchFailed(cardData) || cardBodyFetchFailed(lockRow || {})) {
-      return 'source document body was not fetched';
-    }
-    const status = String(lockRow?.status || cardData.status || '');
-    if (status && INSUFFICIENT_PROMOTE_STATUS.test(status)) return `card status is ${status}`;
-    const id = lockRow?.id || cardId;
-    if (id && promoteReceiptExists(inboxDir, id, 'rejected')) return 'rejection receipt exists';
+  if (lockRow?.promotion_locked || lockRow?.approved || cardData.promotion_locked || cardData.approved) {
+    return 'card is approval-locked';
   }
+  // An operator-written body replaces a source body that could not be fetched, and nothing else.
+  if (!hasUserProvidedBody && (cardBodyFetchFailed(cardData) || cardBodyFetchFailed(lockRow || {}))) {
+    return 'source document body was not fetched';
+  }
+  const status = String(lockRow?.status || cardData.status || '');
+  const overridable = hasUserProvidedBody && isQuarantinedStatus(status);
+  if (isClosedStatus(status) || (isRefusedStatus(status) && !overridable)) return `card status is ${status}`;
+  const rejectedId = lockRow?.id || cardId;
+  if (rejectedId && promoteReceiptExists(inboxDir, rejectedId, 'rejected')) return 'rejection receipt exists';
   const isResearchCard = Boolean(lockRow?.research_ref || cardData.research_ref);
-  const rowCompleted = Boolean(lockRow) && (lockRow.status === 'COMPLETED' || Boolean(lockRow.completed_at)) && !isResearchCard;
+  const rowCompleted = Boolean(lockRow) && (isCompletedStatus(lockRow.status) || Boolean(lockRow.completed_at)) && !isResearchCard;
   if (rowCompleted) return 'card already completed';
   const id = lockRow?.id || cardId;
   if (id && !isResearchCard && promoteReceiptExists(inboxDir, id, 'completed')) return 'completion receipt exists';
   const aliasId = findCompletedAliasId(cardId, ledgerRows);
   if (aliasId) return `completed alias exists: ${aliasId}`;
   return null;
+}
+
+function ledgerRowFromCard(cardId, card) {
+  const row = { id: cardId, status: 'STAGED' };
+  for (const key of ['status', 'priority', 'category', 'target', 'domain', 'intent', 'title', 'summary', 'created_at', 'research_ref']) {
+    if (card[key] !== undefined) row[key] = card[key];
+  }
+  return row;
 }
 
 export function loadArchivedCard(cardId, lockRow = null, inboxDir = null) {
@@ -937,6 +937,22 @@ export function loadArchivedCard(cardId, lockRow = null, inboxDir = null) {
   return null;
 }
 
+const SCHEDULED_TASKS = {
+  '\\Ironbots\\': [
+    'CI-Watchdog', 'Daemon-Healer', 'Ironbots-Reporter', 'IronLedger-Sentinel', 'KB-Sentinel',
+    'Notebook-Ingester', 'Storage-Pruner', 'TRM-Bot', 'TRM-Drive-Sync', 'Watchlist-Miner',
+    'Daily-Report-Reconciliation', 'Ecosystem-Guide-Sync'
+  ],
+  '\\CIC\\': ['CIC-Daily-Status', 'CIC-Mirror-ClaudeMemory'],
+  '\\KB-SYNC\\': [
+    'KB-Sync-Master-Pipeline', 'KB-Sync-Catchup', 'KB-Sync-Ops', 'KB-Sync-Ops-Audit',
+    'KB-Sync-Research', 'KB-Sync-Research-Audit'
+  ],
+  '\\TRM\\': ['toolforge-trm-sync-treatment'],
+  // Not found in Task Scheduler on 2026-12-24.
+  '\\': ['IronLedger-Bank-Sync', 'IronLedger-PriceFeed-Sync', 'IronLedger-Receipt-Sync']
+};
+
 export function createGatewayServer(options = {}) {
   // Pre-warm TRM backlog and PR caches in the background on startup
   try {
@@ -953,8 +969,11 @@ export function createGatewayServer(options = {}) {
   const reportingHistory = options.historyAdapter
     ? { store: options.snapshotStore || null, historyAdapter: options.historyAdapter }
     : createReportingHistory(options);
-  const reportingServer = createReportingServer({ ...options, ...reportingHistory });
-  const mobileSnapshot = options.mobileSnapshot || (process.env.ICF_SNAPSHOT_SIGNING_KEY && process.env.ICF_MOBILE_AUTH_TOKEN ? createMobileSnapshotService({ reportPath: options.reportPath || RETRO_PATH }) : null);
+  // The reporting module defaults to a test fixture, so always name the live report.
+  const reportPath = options.reportPath || RETRO_PATH;
+  const reportingServer = createReportingServer({ ...options, ...reportingHistory, reportPath });
+  const retroTransport = createRetroTransport(reportPath);
+  const mobileSnapshot = options.mobileSnapshot || (process.env.ICF_SNAPSHOT_SIGNING_KEY && process.env.ICF_MOBILE_AUTH_TOKEN ? createMobileSnapshotService({ reportPath }) : null);
 
   const sseClients = new Set();
   function broadcastSseEvent(event, data) {
@@ -1269,22 +1288,14 @@ export function createGatewayServer(options = {}) {
           'ironledger-sentinel': ['node', [resolve(TOOLFORGE_ROOT, 'scripts/ironledger-sentinel-bot.mjs')]],
           'ci-watchdog': ['node', [resolve(TOOLFORGE_ROOT, 'scripts/ci-watchdog-bot.mjs')]],
           'ironbots-reporter': ['node', [resolve(TOOLFORGE_ROOT, 'scripts/ironbots-daily-reporter.mjs')]],
-          'storage-pruner': ['node', [resolve(TOOLFORGE_ROOT, 'scripts/storage-pruner-bot.mjs')]],
-          'trm-drive-sync': ['powershell.exe', ['-NoProfile', '-File', resolve(TOOLFORGE_ROOT, 'scripts/schedule-task-wrapper-TRM-Drive-Sync.ps1')]]
+          'storage-pruner': ['node', [resolve(TOOLFORGE_ROOT, 'scripts/storage-pruner.mjs')]],
+          'trm-drive-sync': ['powershell.exe', ['-NoProfile', '-File', resolve(TOOLFORGE_ROOT, 'kb-sync/scripts/schedule-task-wrapper-TRM-Drive-Sync.ps1')]]
         },
         'run-task': (taskName) => {
-          const safeTasks = new Set([
-            'CI-Watchdog', 'Daemon-Healer', 'Ironbots-Reporter', 'IronLedger-Sentinel',
-            'KB-Sentinel', 'Notebook-Ingester', 'Storage-Pruner', 'TRM-Bot',
-            'TRM-Drive-Sync', 'Watchlist-Miner', 'CIC-Daily-Status', 'CIC-Mirror-ClaudeMemory',
-            'Daily-Report-Reconciliation', 'Ecosystem-Guide-Sync',
-            'IronLedger-Bank-Sync', 'IronLedger-PriceFeed-Sync', 'IronLedger-Receipt-Sync',
-            'KB-Sync-Master-Pipeline', 'KB-Sync-Catchup', 'KB-Sync-Ops',
-            'KB-Sync-Ops-Audit', 'KB-Sync-Research', 'KB-Sync-Research-Audit',
-            'toolforge-trm-sync-treatment'
-          ]);
-          if (!safeTasks.has(taskName)) return null;
-          return ['powershell.exe', ['-NoProfile', '-Command', `Start-ScheduledTask -TaskName '${taskName}'`]];
+          // Task Scheduler identity is folder plus name; a bare name only finds root tasks.
+          const folder = Object.keys(SCHEDULED_TASKS).find((path) => SCHEDULED_TASKS[path].includes(taskName));
+          if (!folder) return null;
+          return ['powershell.exe', ['-NoProfile', '-Command', `Start-ScheduledTask -TaskPath '${folder}' -TaskName '${taskName}' -ErrorAction Stop`]];
         },
         'run-skill': (skillName) => {
           return buildToolforgeSkillRunner(skillName, toolforgeManifestPath, toolforgeRoot);
@@ -1292,7 +1303,7 @@ export function createGatewayServer(options = {}) {
         'validate-wiki': () => ['node', [resolve(TOOLFORGE_ROOT, 'modules/wiki/validate-staging-docs.mjs')]],
         'autoheal-wiki': (subtype) => {
           if (subtype === 'frontmatter') {
-            return ['node', [resolve(TOOLFORGE_ROOT, 'scripts/fix-wiki-frontmatter.mjs'), 'wiki', '--allow-dirty']];
+            return ['node', [resolve(TOOLFORGE_ROOT, 'kb-sync/scripts/fix-wiki-frontmatter.mjs'), 'wiki', '--allow-dirty']];
           }
           if (subtype === 'hygiene') {
             return ['node', [resolve(TOOLFORGE_ROOT, 'modules/wiki/validate-staging-docs.mjs'), '--fix', 'wiki']];
@@ -1394,7 +1405,8 @@ export function createGatewayServer(options = {}) {
     // 1. API Projections & Reporting Routes
     if (pathname.startsWith('/api/reporting/')) {
       if (req.method !== 'GET') {
-        if (!hasValidLoopbackHostOrigin(req, toolforgeDashboardOrigin)) {
+        // Host and Origin are caller-supplied, so they only add to the socket check.
+        if (!isLoopback(req.socket.remoteAddress) || !hasValidLoopbackHostOrigin(req, toolforgeDashboardOrigin)) {
           res.writeHead(403, { 'Content-Type': 'application/json; charset=UTF-8' });
           res.end(JSON.stringify({ ok: false, error: 'Forbidden: valid loopback Host and Origin required' }));
           return;
@@ -1686,75 +1698,14 @@ export function createGatewayServer(options = {}) {
           const receipts = Array.from(receiptMap.values());
           const prs = getPullRequests();
 
-          // PRECOMPUTATION: Build an index for fast lookups
-          const issuePrMap = new Map();
-          const prsLen = prs.length;
-          const prTitlesLower = new Array(prsLen);
-
-          for (let i = 0; i < prsLen; i++) {
-            const p = prs[i];
-            const title = p.title;
-            prTitlesLower[i] = title.toLowerCase();
-
-            // Extract potential issue numbers from PR title
-            const issueMatch = title.match(/(?:#|fixes #|closes #)(\d+)/ig);
-            if (issueMatch) {
-              for (const m of issueMatch) {
-                const num = m.replace(/[^0-9]/g, '');
-                if (num && !issuePrMap.has(num)) {
-                  issuePrMap.set(num, p);
-                }
-              }
-            }
-          }
-
           for (const r of receipts) {
-            if (!r.pr_url) {
-              let matchedPr = undefined;
-
-              // 1. O(1) Issue Match
-              if (r.issue_url) {
-                const issueNum = r.issue_url.split('/').pop();
-                if (issueNum) {
-                  matchedPr = issuePrMap.get(issueNum);
-                }
-              }
-
-              // 2. Fallback to linear search with pre-computed properties
-              if (!matchedPr && (r.action_id || r.intent)) {
-                let slug = null;
-                let intentSlug = null;
-
-                if (r.action_id) {
-                  slug = r.action_id.replace(/^act-\d*-?/, '').replace(/[-_]/g, ' ').toLowerCase();
-                  if (slug.length <= 5) slug = null;
-                }
-                if (r.intent) {
-                  intentSlug = r.intent.replace(/_/g, ' ').toLowerCase();
-                  if (intentSlug.length <= 5) intentSlug = null;
-                }
-
-                if (slug || intentSlug) {
-                  for (let i = 0; i < prsLen; i++) {
-                    const titleLower = prTitlesLower[i];
-                    if (slug && titleLower.includes(slug)) {
-                      matchedPr = prs[i];
-                      break;
-                    }
-                    if (intentSlug && titleLower.includes(intentSlug)) {
-                      matchedPr = prs[i];
-                      break;
-                    }
-                  }
-                }
-              }
-
-              if (matchedPr) {
-                r.pr_url = matchedPr.url;
-                r.pr_number = matchedPr.number;
-                r.pr_title = matchedPr.title;
-                r.pr_state = matchedPr.state;
-              }
+            if (r.pr_url) continue;
+            const matchedPr = prs.find(p => prReferencesCard({ id: r.action_id, issue_url: r.issue_url, pr_branch: r.pr_branch }, p));
+            if (matchedPr) {
+              r.pr_url = matchedPr.url;
+              r.pr_number = matchedPr.number;
+              r.pr_title = matchedPr.title;
+              r.pr_state = matchedPr.state;
             }
           }
           receipts.sort((a, b) => {
@@ -1833,6 +1784,11 @@ export function createGatewayServer(options = {}) {
         res.setHeader('Content-Type', 'application/json; charset=UTF-8');
         try {
           const body = await parseJsonBody(req);
+          if (body.status && !isKnownStatus(body.status)) {
+            res.writeHead(400);
+            res.end(JSON.stringify({ status: 'ERROR', error: `Unknown card status: ${body.status}` }));
+            return;
+          }
           const ledgerPath = resolve(trmInboxDir(), 'ledger.jsonl');
           let updatedCard = null;
           if (existsSync(ledgerPath)) {
@@ -1853,6 +1809,7 @@ export function createGatewayServer(options = {}) {
                   updatedLines.push(l);
                 }
               }
+              if (!updatedCard) return;
               const tmpPath = `${ledgerPath}.${process.pid}.${Date.now()}.tmp`;
               writeFileSync(tmpPath, updatedLines.join('\n') + '\n', 'utf8');
               renameSync(tmpPath, ledgerPath);
@@ -1861,7 +1818,9 @@ export function createGatewayServer(options = {}) {
             await refreshTrmLedgerMarkdown();
           }
           if (!updatedCard) {
-            updatedCard = { id: body.cardId, priority: body.priority, status: body.status };
+            res.writeHead(404);
+            res.end(JSON.stringify({ status: 'ERROR', error: 'Card not found in the ledger', card_id: body.cardId }));
+            return;
           }
           res.writeHead(200);
           res.end(JSON.stringify({ status: 'SUCCESS', card: updatedCard }));
@@ -1906,6 +1865,8 @@ export function createGatewayServer(options = {}) {
           const ledgerPath = resolve(inboxDir, 'ledger.jsonl');
           const lockPath = `${ledgerPath}.lock`;
           const seatsLockPath = `${writerSeatsPath(inboxDir)}.lock`;
+          // A caller-requested dry run is a simulation: it must never write the ledger.
+          const isSimulation = Boolean(body.dryRun);
 
           const { card, decision, patch, updatedCard } = withDiskLockSync(lockPath, () => {
             let foundCard = null;
@@ -1923,6 +1884,9 @@ export function createGatewayServer(options = {}) {
               return { card: foundCard, decision: nextDecision, patch: null, updatedCard: null };
             }
             const nextPatch = approvalPatch();
+            if (isSimulation) {
+              return { card: foundCard, decision: nextDecision, patch: nextPatch, updatedCard: { ...foundCard, ...nextPatch } };
+            }
             let patchedCard = null;
             const updatedLines = lines.map((line) => {
               try {
@@ -1974,10 +1938,11 @@ export function createGatewayServer(options = {}) {
             stage_error: stageError,
             approved_at: patch.approved_at
           };
-          broadcastSseEvent('action.promoted', payload);
+          if (!isSimulation) broadcastSseEvent('action.promoted', payload);
           res.writeHead(200);
           res.end(JSON.stringify({
             status: 'SUCCESS',
+            ...(isSimulation ? { dryRun: true } : {}),
             event: 'action.promoted',
             card: updatedCard,
             staged,
@@ -2002,13 +1967,15 @@ export function createGatewayServer(options = {}) {
           const promoteInboxDir = trmInboxDir();
           const lockLedgerPath = resolve(promoteInboxDir, 'ledger.jsonl');
           const lockPath = `${lockLedgerPath}.lock`;
-          const PROMOTE_RESERVATION_TTL_MS = 5 * 60 * 1000;
 
           const writeLedgerAtomic = (lines) => {
             const tmpPath = `${lockLedgerPath}.${process.pid}.${Date.now()}.tmp`;
             writeFileSync(tmpPath, lines.join('\n') + '\n', 'utf8');
             renameSync(tmpPath, lockLedgerPath);
           };
+
+          // A caller-requested dry run is a simulation: it must never write the ledger.
+          const isSimulation = Boolean(body.dryRun);
 
           const hasUserProvidedBody = Boolean(
             body.body &&
@@ -2034,10 +2001,14 @@ export function createGatewayServer(options = {}) {
               ...(archivedCard || {})
             };
 
-            const promotingAtMs = lockRow?.promoting_at ? Date.parse(lockRow.promoting_at) : NaN;
-            const reservationActive = Number.isFinite(promotingAtMs) && (Date.now() - promotingAtMs) < PROMOTE_RESERVATION_TTL_MS;
-            const reason = reservationActive
+            if (!lockRow && !archivedCard) {
+              return { errorStatus: 404, errorMsg: `Card '${cardId}' was not found in the ledger or any card store.` };
+            }
+
+            const reason = reservationActive(lockRow?.promoting_at, PROMOTE_RESERVATION_TTL_MS)
               ? 'promotion already in progress'
+              : reservationActive(lockRow?.spiking_at, SPIKE_RESERVATION_TTL_MS)
+              ? 'spike already in progress'
               : promoteRefusalReason({
                   cardId,
                   lockRow,
@@ -2048,7 +2019,7 @@ export function createGatewayServer(options = {}) {
                 });
 
             if (reason) {
-              if (lockRow && promoteReceiptExists(promoteInboxDir, lockRow.id, 'completed') && lockRow.status !== 'COMPLETED') {
+              if (!isSimulation && lockRow && promoteReceiptExists(promoteInboxDir, lockRow.id, 'completed') && lockRow.status !== 'COMPLETED') {
                 const reconciled = rawLines.map(l => {
                   try {
                     const item = JSON.parse(l);
@@ -2072,9 +2043,11 @@ export function createGatewayServer(options = {}) {
               return { errorStatus: 400, errorMsg: `UNROUTABLE_TARGET: Target '${target}' has no mapped repository or repository format is invalid. Explicitly specify a valid repository before promotion.` };
             }
 
-            if (lockRow) {
+            if (!isSimulation) {
               const reservedAt = new Date().toISOString();
-              const reservedLines = rawLines.map(l => {
+              // A card stored outside the ledger gets a row, so the lock and the outcome have a home.
+              const lines = lockRow ? rawLines : [...rawLines, JSON.stringify(ledgerRowFromCard(cardId, cardData))];
+              const reservedLines = lines.map(l => {
                 try {
                   const item = JSON.parse(l);
                   if (item.id === cardId) {
@@ -2087,7 +2060,7 @@ export function createGatewayServer(options = {}) {
               writeLedgerAtomic(reservedLines);
             }
 
-            return { refused: false, cardData, target, repo };
+            return { refused: false, cardData, target, repo, addedRow: !lockRow && !isSimulation };
           });
 
           if (preflight.refused) {
@@ -2101,16 +2074,17 @@ export function createGatewayServer(options = {}) {
             return;
           }
 
-          const { cardData, target, repo } = preflight;
+          const { cardData, target, repo, addedRow } = preflight;
           const commitType = commitTypeForCard(cardData);
           const clearPromoteReservation = () => {
             if (!existsSync(lockLedgerPath)) return;
             withDiskLockSync(lockPath, () => {
               const rawLines = readFileSync(lockLedgerPath, 'utf8').split('\n').filter(Boolean);
-              const cleaned = rawLines.map(l => {
+              const cleaned = rawLines.flatMap(l => {
                 try {
                   const item = JSON.parse(l);
                   if (item.id === cardId) {
+                    if (addedRow) return [];
                     delete item.promoting_at;
                     delete item.promoting_pid;
                   }
@@ -2201,6 +2175,12 @@ export function createGatewayServer(options = {}) {
             }
           }
 
+          if (isSimulation) {
+            res.writeHead(200);
+            res.end(JSON.stringify({ status: 'SUCCESS', dryRun: true, issue_url: issueUrl, card: cardData }));
+            return;
+          }
+
           const ledgerPath = lockLedgerPath;
           let updatedCard = null;
           if (existsSync(ledgerPath)) {
@@ -2271,19 +2251,52 @@ export function createGatewayServer(options = {}) {
           const promoteInboxDir = trmInboxDir();
           const lockLedgerPath = resolve(promoteInboxDir, 'ledger.jsonl');
 
+          const lockPath = `${lockLedgerPath}.lock`;
+          const isSimulation = Boolean(body.dryRun);
+          const updateRows = (update) => {
+            if (!existsSync(lockLedgerPath)) return;
+            const rows = readFileSync(lockLedgerPath, 'utf8').split('\n').filter(Boolean).map((line) => {
+              try {
+                const item = JSON.parse(line);
+                if (item.id !== cardId) return line;
+                update(item);
+                return JSON.stringify(item);
+              } catch { return line; }
+            });
+            const tmpPath = `${lockLedgerPath}.${process.pid}.${Date.now()}.tmp`;
+            writeFileSync(tmpPath, rows.join('\n') + '\n', 'utf8');
+            renameSync(tmpPath, lockLedgerPath);
+          };
+
+          // Load the engine before reserving, so a failed import cannot leave the card reserved.
+          const kbSyncRoot = resolve(TOOLFORGE_ROOT, 'kb-sync');
+          const { evaluateActionCard } = await import(pathToFileURL(resolve(kbSyncRoot, 'modules/trm/gap-triage-engine.mjs')).href);
+
           let lockRow = null;
-          if (existsSync(lockLedgerPath)) {
-            const lines = readFileSync(lockLedgerPath, 'utf8').split('\n');
-            for (const line of lines) {
+          const refusal = withDiskLockSync(lockPath, () => {
+            for (const line of existsSync(lockLedgerPath) ? readFileSync(lockLedgerPath, 'utf8').split('\n') : []) {
               if (!line || !line.includes(String(cardId))) continue;
               try {
                 const item = JSON.parse(line);
-                if (item.id === cardId) {
-                  lockRow = item;
-                  break;
-                }
+                if (item.id === cardId) lockRow = item;
               } catch {}
             }
+            if (!lockRow) return null;
+            if (reservationActive(lockRow.spiking_at, SPIKE_RESERVATION_TTL_MS)) return 'spike already in progress';
+            if (reservationActive(lockRow.promoting_at, PROMOTE_RESERVATION_TTL_MS)) return 'promotion already in progress';
+            if (isTerminalStatus(lockRow.status) || lockRow.completed_at) return `card status is ${lockRow.status}`;
+            if (!isSimulation) {
+              updateRows((item) => {
+                item.spiking_at = new Date().toISOString();
+                item.spiking_pid = process.pid;
+              });
+            }
+            return null;
+          });
+          if (refusal) {
+            res.writeHead(409);
+            res.end(JSON.stringify({ status: 'CONFLICT', error: `Spike refused: ${refusal}`, card_id: cardId }));
+            return;
           }
 
           const archivedCard = loadArchivedCard(cardId, lockRow, promoteInboxDir);
@@ -2294,48 +2307,42 @@ export function createGatewayServer(options = {}) {
 
           const isDryRun = Boolean(body.dryRun || options.dryRun || process.env.NODE_ENV === 'test');
 
-          const kbSyncRoot = resolve(TOOLFORGE_ROOT, 'kb-sync');
-          const { evaluateActionCard } = await import(pathToFileURL(resolve(kbSyncRoot, 'modules/trm/gap-triage-engine.mjs')).href);
-
           const outputDir = resolve(kbSyncRoot, 'wiki/research');
           const outboxDir = resolve(promoteInboxDir, 'outbox');
 
-          const spikeResult = await evaluateActionCard(cardData, {
-            outputDir,
-            outboxDir,
-            writeReceipt: true,
-            commentOnIssue: !isDryRun && Boolean(cardData.issue_url),
-            dryRun: isDryRun
-          });
-
-          if (existsSync(lockLedgerPath)) {
-            const lockPath = `${lockLedgerPath}.lock`;
-            withDiskLockSync(lockPath, () => {
-              const lines = readFileSync(lockLedgerPath, 'utf8').trim().split('\n').filter(Boolean);
-              const updatedLines = [];
-              for (const l of lines) {
-                try {
-                  const item = JSON.parse(l);
-                  if (item.id === cardId) {
-                    item.status = 'DONE';
-                    item.completed_at = new Date().toISOString();
-                    item.research_ref = spikeResult.rfcPath || spikeResult.rfcFilename || item.research_ref;
-                  }
-                  updatedLines.push(JSON.stringify(item));
-                } catch {
-                  updatedLines.push(l);
-                }
-              }
-              const tmpPath = `${lockLedgerPath}.${process.pid}.${Date.now()}.tmp`;
-              writeFileSync(tmpPath, updatedLines.join('\n') + '\n', 'utf8');
-              renameSync(tmpPath, lockLedgerPath);
+          let spikeResult;
+          try {
+            spikeResult = await evaluateActionCard(cardData, {
+              outputDir,
+              outboxDir,
+              writeReceipt: true,
+              commentOnIssue: !isDryRun && Boolean(cardData.issue_url),
+              dryRun: isDryRun
             });
+          } catch (err) {
+            if (!isSimulation) {
+              withDiskLockSync(lockPath, () => updateRows((item) => {
+                delete item.spiking_at;
+                delete item.spiking_pid;
+              }));
+            }
+            throw err;
+          }
+
+          if (!isSimulation) {
+            withDiskLockSync(lockPath, () => updateRows((item) => {
+              delete item.spiking_at;
+              delete item.spiking_pid;
+              item.status = 'DONE';
+              item.completed_at = new Date().toISOString();
+              item.research_ref = spikeResult.rfcPath || spikeResult.rfcFilename || item.research_ref;
+            }));
             await refreshTrmLedgerMarkdown();
             invalidateTrmBacklogCache();
           }
 
           res.writeHead(200);
-          res.end(JSON.stringify({ status: 'SUCCESS', result: spikeResult }));
+          res.end(JSON.stringify({ status: 'SUCCESS', ...(isSimulation ? { dryRun: true } : {}), result: spikeResult }));
         } catch (err) {
           res.writeHead(500);
           res.end(JSON.stringify({ status: 'ERROR', error: err.message }));

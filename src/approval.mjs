@@ -2,6 +2,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { directiveOf } from './priority-index.mjs';
 import { withDiskLockSync } from './disk-lock.mjs';
+import { isRefusedStatus, isTerminalStatus, PROMOTE_RESERVATION_TTL_MS, reservationActive, SPIKE_RESERVATION_TTL_MS } from './card-lifecycle.mjs';
 
 export const WRITER_HOLDERS = ['Claude Code', 'Muse', 'Helix'];
 export const SEAT_REPOS = ['toolforge', 'sigil', 'rewrite-mcp', 'icf'];
@@ -84,8 +85,14 @@ export function decideApproval(card, seats, { nonCodeTargets } = {}) {
   if (card.approved || card.promotion_locked) {
     return { ok: false, status: 409, error: 'Already approved. The card is locked against a second promotion.' };
   }
-  if (card.promoting_at) {
+  if (reservationActive(card.promoting_at, PROMOTE_RESERVATION_TTL_MS)) {
     return { ok: false, status: 409, error: 'Card promotion is already in progress.' };
+  }
+  if (reservationActive(card.spiking_at, SPIKE_RESERVATION_TTL_MS)) {
+    return { ok: false, status: 409, error: 'A research spike is already in progress.' };
+  }
+  if (isTerminalStatus(card.status) || isRefusedStatus(card.status)) {
+    return { ok: false, status: 409, error: `Card status is ${card.status}. It cannot be approved.` };
   }
   if (isResearchOnly(card, nonCodeTargets)) {
     return { ok: false, status: 409, error: 'Research cards do not enter the build worker. Run a spike.' };

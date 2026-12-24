@@ -5306,7 +5306,7 @@ flowchart TD
       const isResearch = card.status === 'RESEARCH' || card.status === 'STAGED_FOR_RESEARCH';
       const isInProgress = card.status === 'IN_PROGRESS';
       const isDeferred = card.status === 'DEFERRED' || card.status === 'DEFERRED_YAGNI';
-      const isDone = card.status === 'DONE' || card.status === 'COMPLETED' || card.status === 'CLOSED';
+      const isDone = ['DONE', 'COMPLETED', 'CLOSED', 'CLOSED_NOT_PLANNED', 'SUPPRESSED_CLOSED_ISSUE', 'ARCHIVED'].includes(card.status);
       const cardDate = (function(c) {
         const raw = c.created_date || c.created_at || c.created || c.timestamp || c.processed_at;
         if (raw) {
@@ -5398,6 +5398,11 @@ flowchart TD
     }).join('');
   }
 
+  async function reportTriageRefusal(res) {
+    const data = await res.json().catch(() => ({}));
+    if (typeof showToast === 'function') showToast(`Card not updated: ${data.error || res.status}`);
+  }
+
   async function updateCardPriority(cardId, priority) {
     try {
       const res = await fetch('/api/reporting/trm-backlog/triage-card', {
@@ -5405,7 +5410,8 @@ flowchart TD
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cardId, priority })
       });
-      if (res.ok) loadTrmBacklog();
+      if (!res.ok) await reportTriageRefusal(res);
+      loadTrmBacklog();
     } catch (e) {
       console.error('Failed to update priority', e);
     }
@@ -5418,7 +5424,8 @@ flowchart TD
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cardId, status })
       });
-      if (res.ok) loadTrmBacklog();
+      if (!res.ok) await reportTriageRefusal(res);
+      loadTrmBacklog();
     } catch (e) {
       console.error('Failed to update status', e);
     }
@@ -5520,6 +5527,8 @@ flowchart TD
     if (labelsInput) labelsInput.value = (card.tags && card.tags.length) ? card.tags.join(', ') : 'enhancement';
     if (bodyInput) {
       bodyInput.value = `### Overview\n${card.summary || card.intent || ''}\n\n### Card Context\n- Card ID: \`${card.id}\`\n- Target: \`${card.target || card.domain || 'toolforge'}\`\n- Priority: \`${card.priority || 'P2'}\`\n\n### PR & Issue Traceability\n- When opening a Pull Request for this issue, include \`Closes #<issue_number>\` in the PR description.\n- Use conventional commit title: \`${commitTypeForCard(card)}(${card.target || 'core'}): ${card.intent || card.id} (closes #<issue_number>)\`\n\n### Requirements\n- [ ] Review implementation requirements\n- [ ] Implement and verify via TDD\n` + buildCardDetailSections(card);
+      // Lets submit tell an edited body from this generated one.
+      bodyInput.dataset.generated = bodyInput.value;
     }
 
     if (modal) modal.style.display = 'flex';
@@ -5535,7 +5544,9 @@ flowchart TD
     const title = document.getElementById('promoteTitleInput')?.value;
     const repo = (document.getElementById('promoteRepoInput')?.value || '').trim();
     const labelsStr = document.getElementById('promoteLabelsInput')?.value || '';
-    const body = document.getElementById('promoteBodyInput')?.value;
+    const bodyInput = document.getElementById('promoteBodyInput');
+    // An unedited body is not an operator override. Omit it so the server gates still apply.
+    const body = bodyInput && bodyInput.value !== bodyInput.dataset.generated ? bodyInput.value : undefined;
 
     if (!repo) {
       alert('Routing Gate: Target repository is required before promotion. Please specify a valid repository (e.g. sorensencc-dotcom/kb-sync).');

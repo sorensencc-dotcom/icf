@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import { createGatewayServer, resolveTargetRepo, promoteRefusalReason, cardBodyFetchFailed, findCompletedAliasId } from '../src/server.mjs';
+import { createGatewayServer, prReferencesCard, resolveTargetRepo, promoteRefusalReason, cardBodyFetchFailed, findCompletedAliasId } from '../src/server.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -129,13 +129,13 @@ async function withPromoteInbox(rows, receiptIds, fn) {
   }
   const previous = process.env.TRM_INBOX_DIR;
   process.env.TRM_INBOX_DIR = inboxDir;
-  const server = createGatewayServer();
+  const server = createGatewayServer({ dryRun: true });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const promote = (cardId) => fetch(`${baseUrl}/api/reporting/trm-backlog/promote`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cardId, repo: 'sorensencc-dotcom/toolforge', dryRun: true })
+    body: JSON.stringify({ cardId, repo: 'sorensencc-dotcom/toolforge' })
   });
   const readRows = () => readFileSync(join(inboxDir, 'ledger.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   try {
@@ -299,7 +299,7 @@ test('ICF Gateway - promote hydrates card body and formats title with commit pre
     const res = await fetch(`${baseUrl}/api/reporting/trm-backlog/promote`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cardId: 'card-hydrate', repo: 'sorensencc-dotcom/toolforge', dryRun: true })
+      body: JSON.stringify({ cardId: 'card-hydrate', repo: 'sorensencc-dotcom/toolforge' })
     });
     assert.equal(res.status, 200);
     const body = await res.json();
@@ -320,7 +320,7 @@ test('ICF Gateway - resolveTargetRepo and promote fallback deterministically map
     const res = await fetch(`${baseUrl}/api/reporting/trm-backlog/promote`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cardId: 'card-repo-route', dryRun: true })
+      body: JSON.stringify({ cardId: 'card-repo-route' })
     });
     assert.equal(res.status, 200);
     const body = await res.json();
@@ -335,7 +335,7 @@ test('ICF Gateway - run-spike executes research spike and marks card DONE', asyn
     const res = await fetch(`${baseUrl}/api/reporting/trm-backlog/run-spike`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cardId: 'card-spike-test', dryRun: true })
+      body: JSON.stringify({ cardId: 'card-spike-test' })
     });
     assert.equal(res.status, 200);
     const body = await res.json();
@@ -452,7 +452,7 @@ test('ICF Gateway - approve locks a card, emits action.promoted, and does not st
     const research = await fetch(`${baseUrl}/api/reporting/trm-backlog/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cardId: 'card-research', dryRun: true })
+      body: JSON.stringify({ cardId: 'card-research' })
     });
     assert.equal(research.status, 409);
     assert.equal(readRows().find((row) => row.id === 'card-research').promotion_locked, undefined);
@@ -467,7 +467,7 @@ test('ICF Gateway - approve locks a card, emits action.promoted, and does not st
     const held = await fetch(`${baseUrl}/api/reporting/trm-backlog/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cardId: 'card-held', dryRun: true })
+      body: JSON.stringify({ cardId: 'card-held' })
     });
     assert.equal(held.status, 200);
     const heldBody = await held.json();
@@ -486,7 +486,7 @@ test('ICF Gateway - approve locks a card, emits action.promoted, and does not st
     const approved = await fetch(`${baseUrl}/api/reporting/trm-backlog/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cardId: 'card-approve', dryRun: true })
+      body: JSON.stringify({ cardId: 'card-approve' })
     });
     assert.equal(approved.status, 200);
     const approvedBody = await approved.json();
@@ -500,7 +500,7 @@ test('ICF Gateway - approve locks a card, emits action.promoted, and does not st
     const again = await fetch(`${baseUrl}/api/reporting/trm-backlog/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cardId: 'card-approve', dryRun: true })
+      body: JSON.stringify({ cardId: 'card-approve' })
     });
     assert.equal(again.status, 409);
 
@@ -512,3 +512,39 @@ test('ICF Gateway - approve locks a card, emits action.promoted, and does not st
     assert.equal(promote.status, 409);
   });
 });
+
+test('ICF Gateway - a caller dry run of promote leaves the ledger byte-identical', async () => {
+  await withPromoteInbox([{ id: 'card-sim', status: 'STAGED_FOR_TRIAGE', issue_url: null }], [], async ({ baseUrl, readRows }) => {
+    const before = readRows();
+    const res = await fetch(`${baseUrl}/api/reporting/trm-backlog/promote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cardId: 'card-sim', repo: 'sorensencc-dotcom/toolforge', dryRun: true })
+    });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).dryRun, true);
+    assert.deepEqual(readRows(), before);
+  });
+});
+
+test('prReferencesCard needs an explicit reference in the same repository', () => {
+  const card = { id: 'act-1', issue_url: 'https://github.com/o/a/issues/12' };
+  const pr = (title, headRefName = 'x', repo = 'o/a') => ({ title, headRefName, url: `https://github.com/${repo}/pull/99` });
+  assert.equal(prReferencesCard(card, pr('feat: thing (closes #12)')), true);
+  assert.equal(prReferencesCard(card, pr('Fixes: #12')), true);
+  assert.equal(prReferencesCard(card, pr('feat: thing', 'trm/act-1')), true);
+  assert.equal(prReferencesCard(card, pr('feat: thing (#12)')), false);
+  assert.equal(prReferencesCard(card, pr('closes #123')), false);
+  assert.equal(prReferencesCard(card, pr('closes #12', 'x', 'o/b')), false);
+  assert.equal(prReferencesCard(card, pr('feat: thing', 'trm/act-10')), false);
+  assert.equal(prReferencesCard(card, pr('feat: thing', 'trm/act-1-followup')), false);
+});
+
+test('an operator body does not override approval, rejection or a rejection receipt', () => {
+  const refuse = (cardData) => promoteRefusalReason({ cardId: 'card-gate', cardData, hasUserProvidedBody: true });
+  assert.equal(refuse({ approved: true }), 'card is approval-locked');
+  assert.equal(refuse({ status: 'REJECTED' }), 'card status is REJECTED');
+  assert.equal(refuse({ status: 'FAILED' }), 'card status is FAILED');
+  assert.equal(refuse({ status: 'QUARANTINED_INSUFFICIENT_DATA', context: { body_fetch_failed: true } }), null);
+});
+
