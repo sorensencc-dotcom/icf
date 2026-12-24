@@ -616,8 +616,8 @@ export function getTrailTelemetry(toolforgeRoot = TOOLFORGE_ROOT) {
   const wiringFile = resolve(trailDir, 'cache/.graph/wiring.json');
   const statsFile = resolve(cacheDir, 'stats.json');
 
-  let totalNodes = 7173;
-  let activeLearnings = 83;
+  let totalNodes = 0;
+  let activeLearnings = 0;
   let lifetimeSavedTokens = 0;
   let weeklySavedTokens = 0;
   const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
@@ -630,7 +630,7 @@ export function getTrailTelemetry(toolforgeRoot = TOOLFORGE_ROOT) {
   } else if (existsSync(statsFile)) {
     try {
       const stats = JSON.parse(readFileSync(statsFile, 'utf8'));
-      totalNodes = stats.totalCount || stats.nodeCount || totalNodes;
+      totalNodes = stats.totalCount || stats.nodeCount || 0;
     } catch {}
   }
 
@@ -659,15 +659,12 @@ export function getTrailTelemetry(toolforgeRoot = TOOLFORGE_ROOT) {
     } catch {}
   }
 
-  if (lifetimeSavedTokens === 0) lifetimeSavedTokens = 4152151;
-  const displayWeekly = Math.max(weeklySavedTokens, 275048);
-
   const costAvoidedClaudeUsd = Math.floor((lifetimeSavedTokens / 1_000_000) * 3.00 * 100) / 100;
   const costAvoidedGeminiUsd = Math.floor((lifetimeSavedTokens / 1_000_000) * 1.25 * 100) / 100;
 
   const result = {
     totalNodes,
-    weeklySavedTokens: displayWeekly,
+    weeklySavedTokens,
     lifetimeSavedTokens,
     activeLearnings,
     costAvoidedClaudeUsd,

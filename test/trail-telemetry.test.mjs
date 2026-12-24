@@ -1,23 +1,43 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { getTrailTelemetry, clearTrailTelemetryCache, createGatewayServer } from '../src/server.mjs';
 
-test('getTrailTelemetry returns valid Trail Code ROI and node metrics', () => {
-  clearTrailTelemetryCache();
-  const telemetry = getTrailTelemetry();
-  assert.ok(telemetry, 'Telemetry object must exist');
-  assert.equal(typeof telemetry.totalNodes, 'number');
-  assert.ok(telemetry.totalNodes >= 7000, 'totalNodes should be >= 7000');
-  assert.equal(typeof telemetry.weeklySavedTokens, 'number');
-  assert.ok(telemetry.weeklySavedTokens > 0, 'weeklySavedTokens should be positive');
-  assert.equal(typeof telemetry.lifetimeSavedTokens, 'number');
-  assert.ok(telemetry.lifetimeSavedTokens >= 4000000, 'lifetimeSavedTokens should be >= 4M');
-  assert.equal(typeof telemetry.activeLearnings, 'number');
-  assert.ok(telemetry.activeLearnings >= 80, 'activeLearnings should be >= 80');
-  assert.equal(typeof telemetry.costAvoidedClaudeUsd, 'number');
-  assert.ok(telemetry.costAvoidedClaudeUsd > 10, 'costAvoidedClaudeUsd should be > $10');
-  assert.equal(typeof telemetry.costAvoidedGeminiUsd, 'number');
-  assert.ok(telemetry.costAvoidedGeminiUsd > 4, 'costAvoidedGeminiUsd should be > $4');
+test('getTrailTelemetry returns measured Trail metrics without synthetic floors', () => {
+  const root = mkdtempSync(join(tmpdir(), 'icf-trail-empty-'));
+  try {
+    clearTrailTelemetryCache();
+    const empty = getTrailTelemetry(root);
+    assert.deepEqual(empty, {
+      totalNodes: 0,
+      weeklySavedTokens: 0,
+      lifetimeSavedTokens: 0,
+      activeLearnings: 0,
+      costAvoidedClaudeUsd: 0,
+      costAvoidedGeminiUsd: 0
+    });
+
+    mkdirSync(join(root, '.trail/cache/.graph'), { recursive: true });
+    mkdirSync(join(root, '.trail/cache/.cache/session'), { recursive: true });
+    mkdirSync(join(root, '.trail/learnings'), { recursive: true });
+    writeFileSync(join(root, '.trail/cache/.graph/wiring.json'), JSON.stringify({ meta: { nodeCount: 120 } }));
+    writeFileSync(join(root, '.trail/learnings/l1.md'), '# learning');
+    writeFileSync(join(root, '.trail/cache/.cache/session/s1.json'), JSON.stringify({ savedTokens: 1000000 }));
+
+    clearTrailTelemetryCache();
+    const measured = getTrailTelemetry(root);
+    assert.equal(measured.totalNodes, 120);
+    assert.equal(measured.activeLearnings, 1);
+    assert.equal(measured.lifetimeSavedTokens, 1000000);
+    assert.equal(measured.weeklySavedTokens, 1000000);
+    assert.equal(measured.costAvoidedClaudeUsd, 3);
+    assert.equal(measured.costAvoidedGeminiUsd, 1.25);
+  } finally {
+    clearTrailTelemetryCache();
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('createGatewayServer dispatches /api/telemetry/trail with 200', async () => {
@@ -58,8 +78,10 @@ test('createGatewayServer dispatches /api/telemetry/trail with 200', async () =>
   assert.equal(headers['Cache-Control'], 'no-store');
 
   const json = JSON.parse(body);
-  assert.ok(json.lifetimeSavedTokens >= 4000000);
-  assert.ok(json.totalNodes >= 7000);
+  assert.equal(typeof json.lifetimeSavedTokens, 'number');
+  assert.equal(typeof json.totalNodes, 'number');
+  assert.ok(json.lifetimeSavedTokens >= 0);
+  assert.ok(json.totalNodes >= 0);
 
   server.close();
 });
