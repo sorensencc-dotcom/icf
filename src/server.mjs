@@ -486,6 +486,13 @@ const COMMIT_CACHE_TTL_MS = 5 * 60_000;
 const DAY_PARAM = /^\d{4}-\d{2}-\d{2}$/;
 
 // Meridian reports carry AI-written text about the operator's day; serve them to this machine only.
+export function trmHistoryDirs(toolforgeRoot = TOOLFORGE_ROOT, dashboardDir = DASHBOARD_DIR) {
+  return [
+    resolve(toolforgeRoot, '_status-feed/trm_history'),
+    resolve(dashboardDir, 'trm_history')
+  ];
+}
+
 export function isLoopback(address) {
   return LOOPBACK_ADDRESSES.has(address);
 }
@@ -1527,10 +1534,7 @@ export function createGatewayServer(options = {}) {
         res.setHeader('Access-Control-Allow-Origin', '*');
         try {
           const date = reqUrl.searchParams.get('date');
-          const dirs = [
-            resolve(TOOLFORGE_ROOT, '_status-feed/trm_history'),
-            resolve(DASHBOARD_DIR, 'trm_history')
-          ];
+          const dirs = trmHistoryDirs();
           if (!date) {
             const dateSet = new Set();
             for (const d of dirs) {
@@ -2499,8 +2503,9 @@ export function createGatewayServer(options = {}) {
       candidatePaths.push(normalize(resolve(DASHBOARD_DIR, stripped)));
     } else if (pathname.startsWith('/trm_history/')) {
       const filename = pathname.split('/').pop();
-      candidatePaths.push(normalize(resolve(DASHBOARD_DIR, 'trm_history', filename)));
-      candidatePaths.push(normalize(resolve(TOOLFORGE_ROOT, '_status-feed', 'trm_history', filename)));
+      for (const dir of trmHistoryDirs()) {
+        candidatePaths.push(normalize(resolve(dir, filename)));
+      }
     } else if (pathname.startsWith('/wiki/')) {
       const stripped = pathname.slice('/wiki/'.length);
       candidatePaths.push(normalize(resolve(ROOT, 'wiki', stripped)));
