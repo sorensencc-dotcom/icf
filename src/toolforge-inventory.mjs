@@ -78,7 +78,8 @@ const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function verifyManagedBootstrap(context) {
   try {
-    if (Number(process.versions.node.split('.')[0]) !== 24 || typeof context.nodeExecutable !== 'string' || !isAbsolute(context.nodeExecutable) ||
+    const [major, minor] = process.versions.node.split('.').map(Number);
+    if (major < 22 || (major === 22 && minor < 5) || typeof context.nodeExecutable !== 'string' || !isAbsolute(context.nodeExecutable) ||
         realpathSync(context.nodeExecutable) !== realpathSync(process.execPath) || !context.workspaceRoots.length ||
         context.workspaceRoots.some(root => typeof root !== 'string' || !isAbsolute(root) || !lstatSync(realpathSync(root)).isDirectory())) throw new Error('runtime');
   } catch { throw Object.assign(new Error('runtime'), { code: 'RUNTIME_UNAVAILABLE' }); }
