@@ -2,7 +2,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { directiveOf } from './priority-index.mjs';
 import { withDiskLockSync } from './disk-lock.mjs';
-import { isRefusedStatus, isTerminalStatus, PROMOTE_RESERVATION_TTL_MS, reservationActive } from './card-lifecycle.mjs';
+import { isRefusedStatus, isTerminalStatus, PROMOTE_RESERVATION_TTL_MS, reservationActive, SPIKE_RESERVATION_TTL_MS } from './card-lifecycle.mjs';
 
 export const WRITER_HOLDERS = ['Claude Code', 'Muse', 'Helix'];
 export const SEAT_REPOS = ['toolforge', 'sigil', 'rewrite-mcp', 'icf'];
@@ -87,6 +87,9 @@ export function decideApproval(card, seats, { nonCodeTargets } = {}) {
   }
   if (reservationActive(card.promoting_at, PROMOTE_RESERVATION_TTL_MS)) {
     return { ok: false, status: 409, error: 'Card promotion is already in progress.' };
+  }
+  if (reservationActive(card.spiking_at, SPIKE_RESERVATION_TTL_MS)) {
+    return { ok: false, status: 409, error: 'A research spike is already in progress.' };
   }
   if (isTerminalStatus(card.status) || isRefusedStatus(card.status)) {
     return { ok: false, status: 409, error: `Card status is ${card.status}. It cannot be approved.` };

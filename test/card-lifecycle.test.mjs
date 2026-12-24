@@ -87,6 +87,22 @@ test('an expired promotion reservation does not block approval', () => {
   assert.equal(decideApproval(card(new Date(Date.now() - 6 * 60_000).toISOString()), []).ok, true);
 });
 
+test('an active spike blocks approval and promotion until it expires', async () => {
+  const card = (minutesAgo) => ({
+    id: 'card-spiking', status: 'STAGED', category: 'IMPLEMENT', target: 'sigil', intent: 'spike race',
+    spiking_at: new Date(Date.now() - minutesAgo * 60_000).toISOString()
+  });
+  await withServer([card(1)], async ({ post, readLedger }) => {
+    const before = readLedger();
+    const res = await post('promote', { cardId: 'card-spiking', repo: 'sorensencc-dotcom/sigil' });
+    assert.equal(res.status, 409);
+    assert.match(JSON.stringify(await res.json()), /spike already in progress/);
+    assert.equal(readLedger(), before);
+  });
+  assert.equal(decideApproval(card(1), []).status, 409);
+  assert.equal(decideApproval(card(31), []).ok, true);
+});
+
 test('triage-card refuses unknown cards and unknown statuses', async () => {
   await withServer([{ id: 'card-known', status: 'STAGED' }], async ({ post, readLedger }) => {
     const before = readLedger();

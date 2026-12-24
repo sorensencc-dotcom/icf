@@ -10,7 +10,7 @@ Short paths: `S` = `src/server.mjs`, `IDX` = `dashboard/index.html`, `store` = `
 
 ## Fix phase, 2026-12-24
 
-The findings below describe the code before these changes. Line numbers refer to `a5f3f5b`. The running service has not been restarted, so it still runs the old code.
+The findings below describe the code before these changes. Line numbers refer to `a5f3f5b`. The first set of changes is in `9a8c841`. A write sent to the service's LAN address with `Host: localhost` returned 403 on 2026-12-24.
 
 **Fixed**
 
@@ -22,11 +22,10 @@ The findings below describe the code before these changes. Line numbers refer to
 - R5: ICF writes the toolforge lock token, releases only locks it owns, and never runs the callback unlocked.
 - R7: a missing weekly retro returns 503 instead of the test fixture.
 - R9: the three broken button targets point at existing scripts, and `run-task` passes the task folder.
+- R4: an active spike blocks `/approve` and `/promote`, and `/run-spike` loads its engine before it reserves the card.
 
-**Open gaps in these changes (fix next)**
+**Not verified**
 
-- `/promote` (`src/server.mjs`) and `decideApproval` (`src/approval.mjs`) ignore an active `spiking_at`. A card promoted during a spike gets an issue, and the finishing spike then overwrites the row with `DONE`. Check `reservationActive(row.spiking_at, SPIKE_RESERVATION_TTL_MS)` in both.
-- `/run-spike` imports the spike engine after it reserves the card. A failed import leaves the card reserved for 30 minutes. Move the import above the lock.
 - The dashboard changes were not exercised in a browser.
 
 **Deferred**
@@ -41,7 +40,7 @@ The findings below describe the code before these changes. Line numbers refer to
 - R8: redaction by report. No production caller of `redactSnapshot` was found.
 - R9: the Node 24 pilot requirement. R10: duplicated feeds and pages.
 
-**Tests:** The reporting suite passes (94/94). In the root suite, the three race tests that failed before now pass, as do ten new tests in `test/card-lifecycle.test.mjs`. Thirteen failures remain, and all of them failed before the changes: eleven toolforge pilot tests, probably because the pilots require Node 24 and this machine runs v26.14.0 (inferred from the `RUNTIME_UNAVAILABLE` and 503 results); `getTrailTelemetry`; and `trm-backlog-dedup`, which imports a missing export from `C:\dev\scripts\trm-ingress-watcher.mjs`. One gateway test and one clipboard test failed while the suites ran in parallel, and passed when their files ran alone. No scheduled task, bot, or live write endpoint was run.
+**Tests:** The reporting suite passes (94/94). In the root suite, the three race tests that failed before now pass, as do eleven new tests in `test/card-lifecycle.test.mjs`. Thirteen failures remain, and all of them failed before the changes: eleven toolforge pilot tests, probably because the pilots require Node 24 and this machine runs v26.14.0 (inferred from the `RUNTIME_UNAVAILABLE` and 503 results); `getTrailTelemetry`; and `trm-backlog-dedup`, which imports a missing export from `C:\dev\scripts\trm-ingress-watcher.mjs`. Four tests (gateway dispatch, clipboard, batch-triage, and approve) failed in parallel runs and passed when run alone. No scheduled task or bot was run, and the only live write request was the rejected one above.
 
 ## Status of the 2026-12-19 "Fix first" items
 

@@ -2007,6 +2007,8 @@ export function createGatewayServer(options = {}) {
 
             const reason = reservationActive(lockRow?.promoting_at, PROMOTE_RESERVATION_TTL_MS)
               ? 'promotion already in progress'
+              : reservationActive(lockRow?.spiking_at, SPIKE_RESERVATION_TTL_MS)
+              ? 'spike already in progress'
               : promoteRefusalReason({
                   cardId,
                   lockRow,
@@ -2266,6 +2268,10 @@ export function createGatewayServer(options = {}) {
             renameSync(tmpPath, lockLedgerPath);
           };
 
+          // Load the engine before reserving, so a failed import cannot leave the card reserved.
+          const kbSyncRoot = resolve(TOOLFORGE_ROOT, 'kb-sync');
+          const { evaluateActionCard } = await import(pathToFileURL(resolve(kbSyncRoot, 'modules/trm/gap-triage-engine.mjs')).href);
+
           let lockRow = null;
           const refusal = withDiskLockSync(lockPath, () => {
             for (const line of existsSync(lockLedgerPath) ? readFileSync(lockLedgerPath, 'utf8').split('\n') : []) {
@@ -2300,9 +2306,6 @@ export function createGatewayServer(options = {}) {
           };
 
           const isDryRun = Boolean(body.dryRun || options.dryRun || process.env.NODE_ENV === 'test');
-
-          const kbSyncRoot = resolve(TOOLFORGE_ROOT, 'kb-sync');
-          const { evaluateActionCard } = await import(pathToFileURL(resolve(kbSyncRoot, 'modules/trm/gap-triage-engine.mjs')).href);
 
           const outputDir = resolve(kbSyncRoot, 'wiki/research');
           const outboxDir = resolve(promoteInboxDir, 'outbox');
