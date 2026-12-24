@@ -335,7 +335,7 @@ test('ICF Gateway - run-spike executes research spike and marks card DONE', asyn
     const res = await fetch(`${baseUrl}/api/reporting/trm-backlog/run-spike`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cardId: 'card-spike-test', dryRun: true })
+      body: JSON.stringify({ cardId: 'card-spike-test' })
     });
     assert.equal(res.status, 200);
     const body = await res.json();
@@ -452,7 +452,7 @@ test('ICF Gateway - approve locks a card, emits action.promoted, and does not st
     const research = await fetch(`${baseUrl}/api/reporting/trm-backlog/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cardId: 'card-research', dryRun: true })
+      body: JSON.stringify({ cardId: 'card-research' })
     });
     assert.equal(research.status, 409);
     assert.equal(readRows().find((row) => row.id === 'card-research').promotion_locked, undefined);
@@ -467,7 +467,7 @@ test('ICF Gateway - approve locks a card, emits action.promoted, and does not st
     const held = await fetch(`${baseUrl}/api/reporting/trm-backlog/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cardId: 'card-held', dryRun: true })
+      body: JSON.stringify({ cardId: 'card-held' })
     });
     assert.equal(held.status, 200);
     const heldBody = await held.json();
@@ -486,7 +486,7 @@ test('ICF Gateway - approve locks a card, emits action.promoted, and does not st
     const approved = await fetch(`${baseUrl}/api/reporting/trm-backlog/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cardId: 'card-approve', dryRun: true })
+      body: JSON.stringify({ cardId: 'card-approve' })
     });
     assert.equal(approved.status, 200);
     const approvedBody = await approved.json();
@@ -500,7 +500,7 @@ test('ICF Gateway - approve locks a card, emits action.promoted, and does not st
     const again = await fetch(`${baseUrl}/api/reporting/trm-backlog/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cardId: 'card-approve', dryRun: true })
+      body: JSON.stringify({ cardId: 'card-approve' })
     });
     assert.equal(again.status, 409);
 

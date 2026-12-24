@@ -1,7 +1,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 const INCOMPLETE_LOCK_GRACE_MS = 1_000;
+
+// Tokens of locks held by this process. The payload matches trm-ledger-lock.mjs in
+// toolforge, which locks the same ledger and reclaims only locks that carry a token.
+const heldTokens = new Map();
+
+function createLockFile(lockPath) {
+  const token = randomUUID();
+  const fd = fs.openSync(lockPath, 'wx');
+  try {
+    fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, time: Date.now(), token }), 'utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
+  heldTokens.set(lockPath, token);
+}
 
 function processIsAlive(pid) {
   if (!pid) return false;
@@ -43,10 +59,7 @@ export function acquireDiskLockSync(lockPath, timeoutMs = 5000, _staleAgeMs = 30
 
   while (Date.now() - startTime < timeoutMs) {
     try {
-      const fd = fs.openSync(lockPath, 'wx');
-      const payload = JSON.stringify({ pid: process.pid, time: Date.now() });
-      fs.writeFileSync(fd, payload, 'utf8');
-      fs.closeSync(fd);
+      createLockFile(lockPath);
       return true;
     } catch (err) {
       if (err.code === 'EEXIST' || err.code === 'EPERM' || err.code === 'EBUSY') {
@@ -71,10 +84,11 @@ export function acquireDiskLockSync(lockPath, timeoutMs = 5000, _staleAgeMs = 30
 }
 
 export function releaseDiskLockSync(lockPath) {
+  const token = heldTokens.get(lockPath);
+  if (!token) return;
+  heldTokens.delete(lockPath);
   try {
-    if (fs.existsSync(lockPath)) {
-      fs.unlinkSync(lockPath);
-    }
+    if (JSON.parse(fs.readFileSync(lockPath, 'utf8')).token === token) fs.unlinkSync(lockPath);
   } catch (_) {}
 }
 
@@ -90,6 +104,7 @@ export function withDiskLockSync(lockPath, fn, timeoutMs = 5000, staleAgeMs = 30
 export async function withDiskLock(lockPath, fn, timeoutMs = 5000, _staleAgeMs = 30000) {
   const startTime = Date.now();
   let delay = 10;
+  let acquired = false;
 
   const dir = path.dirname(lockPath);
   if (!fs.existsSync(dir)) {
@@ -98,10 +113,8 @@ export async function withDiskLock(lockPath, fn, timeoutMs = 5000, _staleAgeMs =
 
   while (Date.now() - startTime < timeoutMs) {
     try {
-      const fd = fs.openSync(lockPath, 'wx');
-      const payload = JSON.stringify({ pid: process.pid, time: Date.now() });
-      fs.writeFileSync(fd, payload, 'utf8');
-      fs.closeSync(fd);
+      createLockFile(lockPath);
+      acquired = true;
       break;
     } catch (err) {
       if (err.code === 'EEXIST' || err.code === 'EPERM' || err.code === 'EBUSY') {
@@ -119,6 +132,8 @@ export async function withDiskLock(lockPath, fn, timeoutMs = 5000, _staleAgeMs =
       }
     }
   }
+
+  if (!acquired) throw new Error(`Timeout acquiring disk lock (${timeoutMs}ms): ${lockPath}`);
 
   try {
     return await fn();

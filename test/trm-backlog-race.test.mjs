@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -205,7 +205,7 @@ test('dual-process POST /approve prevents double approval and respects concurren
       const res = await fetch(u, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cardId: 'card-race-approve', dryRun: true })
+        body: JSON.stringify({ cardId: 'card-race-approve' })
       });
       console.log(JSON.stringify({ status: res.status, body: await res.json() }));
       await new Promise((r) => s.close(r));
@@ -214,7 +214,7 @@ test('dual-process POST /approve prevents double approval and respects concurren
     const parentRes = await fetch(`${baseUrl}/api/reporting/trm-backlog/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cardId: 'card-race-approve', dryRun: true })
+      body: JSON.stringify({ cardId: 'card-race-approve' })
     });
     const parentBody = await parentRes.json();
     const childOut = await approveChild;
@@ -249,7 +249,8 @@ test('withDiskLock throws on timeout without running fn or deleting live owner l
       });
     `);
 
-    await new Promise((r) => setTimeout(r, 40));
+    // Child startup time varies, so wait for the lock itself.
+    for (let i = 0; i < 500 && !existsSync(lockPath); i++) await new Promise((r) => setTimeout(r, 10));
     await assert.rejects(
       () => withDiskLock(lockPath, async () => { ranWhenTimedOut = true; }, 60),
       /Timeout acquiring disk lock/
