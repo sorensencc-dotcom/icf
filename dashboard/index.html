@@ -3352,7 +3352,7 @@ flowchart TD
       const colEl = document.getElementById('trmStatCollisions');
       const partEl = document.getElementById('trmStatPartial');
 
-      if (ageEl && pipeline.run_age_hours !== undefined) ageEl.textContent = `${Number(pipeline.run_age_hours).toFixed(1)}h ago`;
+      if (ageEl) ageEl.textContent = pipeline.run_age_hours !== undefined && pipeline.run_age_hours !== null && Number.isFinite(Number(pipeline.run_age_hours)) ? `${Number(pipeline.run_age_hours).toFixed(1)}h ago` : 'Unknown';
       if (repEl && pipeline.latest_report) repEl.textContent = pipeline.latest_report.length > 24 ? pipeline.latest_report.substring(0, 24) + '...' : pipeline.latest_report;
       if (colEl) colEl.textContent = `${pipeline.fact_key_collisions || 0} Collisions`;
       if (partEl) partEl.textContent = `Partial Run: ${pipeline.partial_run || 'false'}`;
@@ -4608,13 +4608,16 @@ flowchart TD
               badgeBorder = 'rgba(90,158,111,0.4)';
             }
           } else if (def.id === 'ironbots-reporter') {
-            statusText = `HEALTHY (${data.fleetHealthScore || 92}/100)`;
+            statusText = data.fleetHealthScore != null ? `HEALTHY (${data.fleetHealthScore}/100)` : 'UNAVAILABLE';
           } else if (def.id === 'storage-pruner') {
-            const freed = telem.totalFreedFormatted || '588 KB';
-            statusText = `HEALTHY (${freed} RECLAIMED)`;
+            const freed = telem.totalFreedFormatted;
+            if (telem.dryRun) {
+              statusText = `DRY RUN (${freed || '0 B'})`;
+            } else {
+              statusText = freed ? `HEALTHY (${freed} RECLAIMED)` : 'UNAVAILABLE';
+            }
           } else if (def.id === 'trm-drive-sync') {
-            const cards = telem.totalTracked || 5;
-            statusText = `HEALTHY (${cards} CARDS)`;
+            statusText = telem.totalTracked != null ? `HEALTHY (${telem.totalTracked} CARDS)` : 'UNAVAILABLE';
           }
 
           return `

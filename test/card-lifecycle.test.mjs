@@ -180,3 +180,79 @@ test('action buttons dispatch scripts that exist and tasks with their folder', a
     cp.spawn = original;
   }
 });
+
+test('prReferencesCard matches Closes #N in PR body when repo matches', () => {
+  const card = { id: 'act-body', issue_url: 'https://github.com/o/a/issues/42' };
+  const pr = { title: 'feat: unrelated title', body: 'Implements thing.\n\nCloses #42\n', headRefName: 'feat/other', url: 'https://github.com/o/a/pull/7' };
+  assert.equal(prReferencesCard(card, pr), true);
+  assert.equal(prReferencesCard(card, { ...pr, url: 'https://github.com/o/b/pull/7' }), false);
+});
+
+test('resolveTargetRepo uses repo-registry aliases and treats trm as non-code', async () => {
+  const { resolveTargetRepo } = await import('../src/server.mjs');
+  assert.equal(resolveTargetRepo('sigil-repo'), 'sorensencc-dotcom/sigil');
+  assert.equal(resolveTargetRepo('kbsync'), 'sorensencc-dotcom/kb-sync');
+  assert.equal(resolveTargetRepo('personalos'), 'sorensencc-dotcom/personal-os');
+  assert.equal(resolveTargetRepo('rewritemcp'), 'sorensencc-dotcom/rewrite-mcp');
+  assert.equal(resolveTargetRepo('trm'), null);
+});
+
+test('server dryRun mode on /promote leaves the ledger byte-identical', async () => {
+  await withServer([
+    { id: 'card-dry-promote', status: 'STAGED', category: 'IMPLEMENT', target: 'sigil', intent: 'dry promote' }
+  ], async ({ post, readLedger }) => {
+    const before = readLedger();
+    const res = await post('promote', { cardId: 'card-dry-promote', repo: 'sorensencc-dotcom/sigil' });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.dryRun, true);
+    assert.equal(body.issue_url, null);
+    assert.equal(readLedger(), before);
+  });
+});
+
+test('stage-pr refuses missing, closed, completed, refused, and reserved cards', async () => {
+  await withServer([
+    { id: 'card-closed', status: 'CLOSED_NOT_PLANNED', target: 'sigil' },
+    { id: 'card-completed', status: 'COMPLETED', target: 'sigil' },
+    { id: 'card-refused', status: 'REJECTED', target: 'sigil' },
+    { id: 'card-spiking', status: 'STAGED', target: 'sigil', spiking_at: new Date().toISOString() },
+    { id: 'card-promoting', status: 'STAGED', target: 'sigil', promoting_at: new Date().toISOString() }
+  ], async ({ post }) => {
+    assert.equal((await post('stage-pr', {})).status, 400);
+    assert.equal((await post('stage-pr', { cardId: 'card-missing' })).status, 404);
+    for (const cardId of ['card-closed', 'card-completed', 'card-refused', 'card-spiking', 'card-promoting']) {
+      assert.equal((await post('stage-pr', { cardId })).status, 409, cardId);
+    }
+  });
+});
+
+test('twin-merge preserves REJECTED/ARCHIVED/DEFERRED over STAGED and retains promoted ID', async () => {
+  await withServer([
+    { id: 'act-01-twin-rej', status: 'STAGED', target: 'sigil', intent: 'twin' },
+    { id: 'act-trm-twin-rej', status: 'REJECTED', target: 'sigil', intent: 'twin' },
+    { id: 'act-01-twin-id', status: 'IN_PROGRESS', target: 'sigil', intent: 'twin id' },
+    { id: 'act-trm-twin-id', status: 'IN_PROGRESS', target: 'sigil', intent: 'twin id', issue_url: 'https://github.com/sorensencc-dotcom/sigil/issues/99' }
+  ], async ({ port }) => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/reporting/trm-backlog?refresh=1`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    const rej = body.cards.find((c) => c.alias_ids?.includes('act-01-twin-rej'));
+    assert.equal(rej.status, 'REJECTED');
+    const promoted = body.cards.find((c) => c.alias_ids?.includes('act-01-twin-id'));
+    assert.equal(promoted.id, 'act-trm-twin-id');
+  });
+});
+
+test('batch-triage validates lane, limit, and writer-seat blocks', async () => {
+  await withServer([], async ({ post }) => {
+    assert.equal((await post('batch-triage', { lane: 'bogus' })).status, 400);
+    assert.equal((await post('batch-triage', { limit: 0 })).status, 400);
+    assert.equal((await post('batch-triage', { limit: -2 })).status, 400);
+
+    const seat = await post('writer-seat', { repo: 'sigil', holder: 'Claude Code' });
+    assert.equal(seat.status, 200);
+    const blocked = await post('batch-triage', { lane: 'coding', target: 'sigil', stagePr: true });
+    assert.equal(blocked.status, 409);
+  });
+});

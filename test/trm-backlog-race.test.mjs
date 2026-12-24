@@ -62,7 +62,7 @@ test('dual-process POST /promote serializes on ledger.jsonl.lock and allows at m
   ]);
   const prevInbox = process.env.TRM_INBOX_DIR;
   process.env.TRM_INBOX_DIR = inboxDir;
-  const server = createGatewayServer({ dryRun: true });
+  const server = createGatewayServer({ mockExternal: true });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const serverUrl = pathToFileURL(resolve('C:\\dev\\icf\\src\\server.mjs')).href;
@@ -73,7 +73,7 @@ test('dual-process POST /promote serializes on ledger.jsonl.lock and allows at m
       process.env.TRM_GDRIVE_ARCHIVE_DIR = ${JSON.stringify(process.env.TRM_GDRIVE_ARCHIVE_DIR)};
       process.env.TRM_GDRIVE_OUTBOX_DIR = ${JSON.stringify(process.env.TRM_GDRIVE_OUTBOX_DIR)};
       const { createGatewayServer } = await import(${JSON.stringify(serverUrl)});
-      const s = createGatewayServer({ dryRun: true });
+      const s = createGatewayServer({ mockExternal: true });
       await new Promise((r) => s.listen(0, '127.0.0.1', r));
       const u = \`http://127.0.0.1:\${s.address().port}/api/reporting/trm-backlog/promote\`;
       const res = await fetch(u, {
@@ -126,7 +126,7 @@ test('POST /promote completed-receipt reconciliation holds ledger.jsonl.lock and
   );
   const prevInbox = process.env.TRM_INBOX_DIR;
   process.env.TRM_INBOX_DIR = inboxDir;
-  const server = createGatewayServer({ dryRun: true });
+  const server = createGatewayServer({ mockExternal: true });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const lockModuleUrl = pathToFileURL(resolve('C:\\dev\\icf\\src\\disk-lock.mjs')).href;
@@ -179,7 +179,7 @@ test('dual-process POST /approve prevents double approval and respects concurren
   ]);
   const prevInbox = process.env.TRM_INBOX_DIR;
   process.env.TRM_INBOX_DIR = inboxDir;
-  const server = createGatewayServer({ dryRun: true });
+  const server = createGatewayServer({ mockExternal: true });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const serverUrl = pathToFileURL(resolve('C:\\dev\\icf\\src\\server.mjs')).href;
@@ -199,7 +199,7 @@ test('dual-process POST /approve prevents double approval and respects concurren
       process.env.TRM_GDRIVE_ARCHIVE_DIR = ${JSON.stringify(process.env.TRM_GDRIVE_ARCHIVE_DIR)};
       process.env.TRM_GDRIVE_OUTBOX_DIR = ${JSON.stringify(process.env.TRM_GDRIVE_OUTBOX_DIR)};
       const { createGatewayServer } = await import(${JSON.stringify(serverUrl)});
-      const s = createGatewayServer({ dryRun: true });
+      const s = createGatewayServer({ mockExternal: true });
       await new Promise((r) => s.listen(0, '127.0.0.1', r));
       const u = \`http://127.0.0.1:\${s.address().port}/api/reporting/trm-backlog/approve\`;
       const res = await fetch(u, {
@@ -279,7 +279,7 @@ test('dual-process POST /promote reserves non-ledger card and allows at most one
   );
   const prevInbox = process.env.TRM_INBOX_DIR;
   process.env.TRM_INBOX_DIR = inboxDir;
-  const server = createGatewayServer({ dryRun: true });
+  const server = createGatewayServer({ mockExternal: true });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const serverUrl = pathToFileURL(resolve('C:\\dev\\icf\\src\\server.mjs')).href;
@@ -290,7 +290,7 @@ test('dual-process POST /promote reserves non-ledger card and allows at most one
       process.env.TRM_GDRIVE_ARCHIVE_DIR = ${JSON.stringify(process.env.TRM_GDRIVE_ARCHIVE_DIR)};
       process.env.TRM_GDRIVE_OUTBOX_DIR = ${JSON.stringify(process.env.TRM_GDRIVE_OUTBOX_DIR)};
       const { createGatewayServer } = await import(${JSON.stringify(serverUrl)});
-      const s = createGatewayServer({ dryRun: true });
+      const s = createGatewayServer({ mockExternal: true });
       await new Promise((r) => s.listen(0, '127.0.0.1', r));
       const u = \`http://127.0.0.1:\${s.address().port}/api/reporting/trm-backlog/promote\`;
       const res = await fetch(u, {
@@ -343,7 +343,7 @@ test('POST /run-spike refuses concurrent in-flight spike and completed cards wit
   ]);
   const prevInbox = process.env.TRM_INBOX_DIR;
   process.env.TRM_INBOX_DIR = inboxDir;
-  const server = createGatewayServer({ dryRun: true });
+  const server = createGatewayServer({ mockExternal: true });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 

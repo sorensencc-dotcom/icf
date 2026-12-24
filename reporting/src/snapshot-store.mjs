@@ -1116,7 +1116,14 @@ export function createSnapshotStore({
           FROM snapshot_redactions
           WHERE source_system = ? AND source_id = ? AND week_key = ? AND category_id = ?
         `).get(...rowParams(identity));
-        if (existingRedaction) return toRedactionRecord(existingRedaction);
+        if (existingRedaction) {
+          db.prepare(`
+            UPDATE snapshot_trend_summaries
+            SET summary_json = json_object('categoryId', category_id, 'window', window, 'fromWeek', from_week, 'toWeek', to_week)
+            WHERE source_system = ? AND source_id = ? AND category_id = ? AND from_week <= ? AND to_week >= ?
+          `).run(identity.sourceSystem, identity.sourceId, identity.categoryId, identity.weekKey, identity.weekKey);
+          return toRedactionRecord(existingRedaction);
+        }
 
         const existing = queryRecord(db, identity);
         const aggregate = existing?.envelope_json === null || existing?.envelope_json === undefined
@@ -1179,6 +1186,48 @@ export function createSnapshotStore({
           redacted_at: timestamp
         });
       }, onBeforeCommit);
+    },
+
+    redactReport(identityValue, reasonValue) {
+      ensureOpen();
+      if (!isRecord(identityValue)) throw new TypeError('identity must be an object');
+      const sourceSystem = normalizeString(identityValue.sourceSystem, 'identity.sourceSystem');
+      const sourceId = normalizeString(identityValue.sourceId, 'identity.sourceId');
+      const weekKey = normalizeWeekKey(identityValue.weekKey);
+      const reason = normalizeString(reasonValue, 'reason');
+
+      const envelopeCategories = db.prepare(`
+        SELECT DISTINCT category_id FROM snapshot_envelopes
+        WHERE source_system = ? AND source_id = ? AND week_key = ?
+      `).all(sourceSystem, sourceId, weekKey).map((r) => r.category_id);
+
+      const actionCategories = db.prepare(`
+        SELECT DISTINCT category_id FROM action_records
+        WHERE (source_system = ? AND source_id = ? AND week_key = ?)
+           OR (origin_source_system = ? AND origin_source_id = ? AND origin_week_key = ?)
+      `).all(sourceSystem, sourceId, weekKey, sourceSystem, sourceId, weekKey).map((r) => r.category_id);
+
+      const categories = Array.from(new Set([...envelopeCategories, ...actionCategories]));
+      return categories.map((categoryId) => this.redactSnapshot({ sourceSystem, sourceId, weekKey, categoryId }, reason));
+    },
+
+    isWeekRedacted(weekKeyValue, { sourceSystem = null, sourceId = null } = {}) {
+      ensureOpen();
+      const weekKey = normalizeWeekKey(weekKeyValue);
+      if (sourceSystem && sourceId) {
+        const row = db.prepare(`
+          SELECT 1 AS found FROM snapshot_redactions
+          WHERE source_system = ? AND source_id = ? AND week_key = ?
+          LIMIT 1
+        `).get(normalizeString(sourceSystem, 'sourceSystem'), normalizeString(sourceId, 'sourceId'), weekKey);
+        return Boolean(row);
+      }
+      const row = db.prepare(`
+        SELECT 1 AS found FROM snapshot_redactions
+        WHERE week_key = ?
+        LIMIT 1
+      `).get(weekKey);
+      return Boolean(row);
     },
 
     close() {

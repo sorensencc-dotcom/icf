@@ -36,3 +36,29 @@ test('createMobileSnapshotService deduplicates concurrent refresh and getSnapsho
   const s4 = await p4;
   assert.equal(s4.manifest.source_revision, '2026-W51');
 });
+
+test('createMobileSnapshotService refreshes stale snapshots and derives source_revision from report.date', async () => {
+  let currentTime = Date.parse('2026-12-24T00:00:00.000Z');
+  let readCalls = 0;
+  const service = createMobileSnapshotService({
+    reportPath: 'unused.json',
+    signingKey: 'test-key',
+    authToken: 'test-token',
+    staleAfterMs: 1000,
+    now: () => currentTime,
+    readReport: async () => {
+      readCalls++;
+      return { date: readCalls === 1 ? '2026-09-21' : '2026-09-28', total: readCalls };
+    }
+  });
+
+  const first = await service.getSnapshot();
+  assert.equal(first.manifest.source_revision, '2026-W39');
+  assert.equal(first.freshness, 'fresh');
+
+  currentTime += 5000;
+  const second = await service.getSnapshot();
+  assert.equal(readCalls, 2);
+  assert.equal(second.manifest.source_revision, '2026-W40');
+  assert.equal(second.freshness, 'fresh');
+});
