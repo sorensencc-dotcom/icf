@@ -3271,12 +3271,7 @@ flowchart TD
   async function loadDailyStatus() {
     const candidateUrls = [
       'daily_status.json',
-      '/daily_status.json',
-      '_status-feed/daily_status.json',
-      '/_status-feed/daily_status.json',
-      '/modules/wiki/daily_status.json',
-      '../../_status-feed/daily_status.json',
-      '../_status-feed/daily_status.json'
+      '/_status-feed/daily_status.json'
     ];
 
     let data = null;
@@ -4939,7 +4934,9 @@ flowchart TD
           if (payload.feed === 'ironbots_daily_report.json') {
             loadIronbotsDailyReport();
           } else if (payload.feed === 'daily_status.json' || payload.feed === 'trm_ingress_status.json') {
-            loadDailyStatus();
+            const historySelect = document.getElementById('trmHistoryDateSelector');
+            const isViewingHistory = Boolean(historySelect && historySelect.value && currentTrmHistoryDates[0] && historySelect.value !== currentTrmHistoryDates[0]);
+            if (!isViewingHistory) loadDailyStatus();
             loadMobileOutbox();
             loadPullRequests();
           } else if (payload.feed === 'storage_pruner_status.json') {
