@@ -1,0 +1,16 @@
+dashboard/index.html
+  h_5c172e9b435f5a 3274,4934-4936
+src/server.mjs
+  h_5c172e9b435f5a 489-495,1537,2506-2508
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aad2753cfcf3c3707001f051b9bfe6bc2f25ef0c",
+  "prompts": {},
+  "humans": {
+    "h_5c172e9b435f5a": {
+      "author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
