@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readToolforgeInventory, createToolforgeInvocationConsumer, TOOLFORGE_PILOTS, toolforgeHttpFailure } from './toolforge-inventory.mjs';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, readdirSync, unlinkSync, watch, renameSync, promises as fsPromises } from 'node:fs';
-import { join, resolve, extname, normalize } from 'node:path';
+import { join, resolve, extname, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import cp from 'node:child_process';
 import os from 'node:os';
@@ -743,6 +743,16 @@ const createRetroTransport = (filePath) => new LocalFileAdapterTransport({
   filePath,
   parse: (raw) => JSON.parse(raw)
 });
+
+// Files under _status-feed that the dashboard requests; nothing else there is public.
+const PUBLIC_STATUS_FEED = /^(?:(?:daily_status|cost_routing_status|notebook_ingester_report|kb_sentinel_report|trm_bot_report|watchlist_miner_report|daemon_health|ironledger_health|ci_alerts|ironbots_daily_report|storage_pruner_status|trm_ingress_status)\.json|trm_history\/\d{4}-\d{2}-\d{2}\.json)$/;
+
+function resolveInside(baseDir, requested) {
+  const target = resolve(baseDir, requested);
+  const rel = relative(baseDir, target);
+  if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
+  return target;
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=UTF-8',
@@ -2623,30 +2633,34 @@ export function createGatewayServer(options = {}) {
       : (pathname.startsWith('/dashboard/') ? pathname.slice('/dashboard/'.length) : pathname.replace(/^\/+/, ''));
 
     // Resolve candidates across dashboard directory, modules/wiki, and _status-feed
-    const candidatePaths = [
-      normalize(resolve(DASHBOARD_DIR, relativePath))
-    ];
+    const candidatePaths = [];
+    // A request path can name an absolute or UNC path, which resolve() honours,
+    // so every candidate must still sit inside the directory it came from.
+    const addCandidate = (baseDir, requested) => {
+      const target = resolveInside(baseDir, requested);
+      if (target) candidatePaths.push(target);
+    };
+    addCandidate(DASHBOARD_DIR, relativePath);
 
     if (pathname.startsWith('/modules/wiki/')) {
       const stripped = pathname.slice('/modules/wiki/'.length);
-      candidatePaths.push(normalize(resolve(DASHBOARD_DIR, stripped)));
-      candidatePaths.push(normalize(resolve(TOOLFORGE_ROOT, 'modules', 'wiki', stripped)));
+      addCandidate(DASHBOARD_DIR, stripped);
+      addCandidate(resolve(TOOLFORGE_ROOT, 'modules', 'wiki'), stripped);
     } else if (pathname.startsWith('/_status-feed/')) {
       const stripped = pathname.slice('/_status-feed/'.length);
-      candidatePaths.push(normalize(resolve(TOOLFORGE_ROOT, '_status-feed', stripped)));
-      candidatePaths.push(normalize(resolve(DASHBOARD_DIR, stripped)));
+      // The feed directory also holds memory mirrors, backups and logs.
+      if (PUBLIC_STATUS_FEED.test(stripped)) addCandidate(resolve(TOOLFORGE_ROOT, '_status-feed'), stripped);
+      addCandidate(DASHBOARD_DIR, stripped);
     } else if (pathname.startsWith('/trm_history/')) {
       const filename = pathname.split('/').pop();
       for (const dir of trmHistoryDirs()) {
-        candidatePaths.push(normalize(resolve(dir, filename)));
+        addCandidate(dir, filename);
       }
     } else if (pathname.startsWith('/wiki/')) {
       const stripped = pathname.slice('/wiki/'.length);
-      candidatePaths.push(normalize(resolve(ROOT, 'wiki', stripped)));
-      candidatePaths.push(normalize(resolve(TOOLFORGE_ROOT, 'wiki', stripped)));
-      candidatePaths.push(normalize(resolve(TOOLFORGE_ROOT, 'kb-sync', 'obsidian', 'vault', 'wiki', stripped)));
-      candidatePaths.push(normalize(resolve(TOOLFORGE_ROOT, 'kb-sync', 'wiki', stripped)));
-      candidatePaths.push(normalize(resolve(TOOLFORGE_ROOT, 'kb-sync-wiki', stripped)));
+      for (const segments of [[ROOT, 'wiki'], [TOOLFORGE_ROOT, 'wiki'], [TOOLFORGE_ROOT, 'kb-sync', 'obsidian', 'vault', 'wiki'], [TOOLFORGE_ROOT, 'kb-sync', 'wiki'], [TOOLFORGE_ROOT, 'kb-sync-wiki']]) {
+        addCandidate(resolve(...segments), stripped);
+      }
     }
 
     for (const targetPath of candidatePaths) {
