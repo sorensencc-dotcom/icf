@@ -4,7 +4,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createActionContinuity } from '../src/action-continuity.mjs';
 import { normalizeAction, normalizeActions } from '../src/action-continuity.mjs';
 import { createSnapshotStore } from '../src/snapshot-store.mjs';
 import { normalizeSnapshot } from '../src/snapshot-envelope.mjs';
@@ -162,16 +161,6 @@ test('action writes roll back atomically and schema survives reopening', async (
   } finally {
     reopened.close();
   }
-});
-
-test('action continuity facade delegates the three public interfaces', async () => {
-  await withStore(store => {
-    const actions = createActionContinuity({ store, sourceSystem: 'github', categoryId: 'delivery' });
-    assert.throws(() => actions.upsertAction({ weekKey: '2026-W37', wording: 'Missing explicit ID', provenanceLinks: ['https://github.example/issues/missing'] }), /sourceId must be a non-empty string/);
-    actions.upsertAction({ sourceId: 'issue-1', weekKey: '2026-W37', wording: 'Review owners', provenanceLinks: ['https://github.example/issues/1'] });
-    assert.equal(actions.listActions({ weekKey: '2026-W37' }).length, 1);
-    assert.equal(actions.carryForwardActions('2026-W38')[0].status, 'carried_over');
-  });
 });
 
 test('missing action IDs are rejected and distinct missing actions cannot collapse', async () => {

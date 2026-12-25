@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { readToolforgeInventory, createToolforgeInvocationConsumer, TOOLFORGE_PILOTS, toolforgeHttpFailure } from './toolforge-inventory.mjs';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, readdirSync, unlinkSync, watch, renameSync, promises as fsPromises } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, unlinkSync, watch, renameSync, promises as fsPromises } from 'node:fs';
 import { join, resolve, extname, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import cp from 'node:child_process';
@@ -14,7 +14,6 @@ import { validateWeeklyRetroReport } from '../reporting/src/weekly-retro-contrac
 import { weekRange, SUPPORTED_TREND_WINDOWS } from '../reporting/src/trend-summary.mjs';
 import { createMobileSnapshotService } from './mobile-snapshot.mjs';
 import { CATEGORY_REGISTRY } from '../reporting/src/weekly-retro-contract.mjs';
-import { skillId } from './toolforge-skill-command.mjs';
 import { scorePriorityIndex } from './priority-index.mjs';
 import { approvalPatch, decideApproval, displaySeats, readWriterSeats, writeWriterSeat, writerBlock, writerSeatsPath } from './approval.mjs';
 import { withDiskLockSync } from './disk-lock.mjs';
@@ -579,17 +578,6 @@ export function resolveTargetRepo(targetOrDomain) {
 
 function importTelemetry(file) {
   return import(`file://${resolve(TELEMETRY_DIR, file).replace(/\\/g, '/')}`);
-}
-
-export function findToolforgeSkill(target, manifestPath = TOOLFORGE_MANIFEST) {
-  const value = String(target || '').trim();
-  if (!value) return null;
-  try {
-    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-    return (manifest.skills || []).find(skill => skillId(skill) === value || skill.name === value) || null;
-  } catch {
-    return null;
-  }
 }
 
 export function buildToolforgeSkillRunner(target, manifestPath = TOOLFORGE_MANIFEST, toolforgeRoot = TOOLFORGE_ROOT) {

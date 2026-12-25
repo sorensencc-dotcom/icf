@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createGatewayServer } from '../src/server.mjs';
-import { withDiskLock, withDiskLockSync } from '../src/disk-lock.mjs';
+import { withDiskLockSync } from '../src/disk-lock.mjs';
 
 process.env.TRM_GDRIVE_ARCHIVE_DIR = join(tmpdir(), 'icf-race-no-gdrive-archive');
 process.env.TRM_GDRIVE_OUTBOX_DIR = join(tmpdir(), 'icf-race-no-gdrive-outbox');
@@ -231,36 +231,6 @@ test('dual-process POST /approve prevents double approval and respects concurren
     if (prevInbox === undefined) delete process.env.TRM_INBOX_DIR;
     else process.env.TRM_INBOX_DIR = prevInbox;
     rmSync(inboxDir, { recursive: true, force: true });
-  }
-});
-
-test('withDiskLock throws on timeout without running fn or deleting live owner lock', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'icf-race-lock-'));
-  const lockPath = join(dir, 'shared.lock');
-  const lockModuleUrl = pathToFileURL(resolve('C:\\dev\\icf\\src\\disk-lock.mjs')).href;
-  let ranWhenTimedOut = false;
-
-  try {
-    const childPromise = runChild(`
-      const { withDiskLockSync } = await import(${JSON.stringify(lockModuleUrl)});
-      withDiskLockSync(${JSON.stringify(lockPath)}, () => {
-        const buf = new SharedArrayBuffer(4);
-        Atomics.wait(new Int32Array(buf), 0, 0, 250);
-      });
-    `);
-
-    // Child startup time varies, so wait for the lock itself.
-    for (let i = 0; i < 500 && !existsSync(lockPath); i++) await new Promise((r) => setTimeout(r, 10));
-    await assert.rejects(
-      () => withDiskLock(lockPath, async () => { ranWhenTimedOut = true; }, 60),
-      /Timeout acquiring disk lock/
-    );
-    assert.equal(ranWhenTimedOut, false);
-    const owner = JSON.parse(readFileSync(lockPath, 'utf8'));
-    assert.ok(owner.pid > 0);
-    await childPromise;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 });
 

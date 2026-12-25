@@ -9,11 +9,10 @@ import { spawnSync } from 'node:child_process';
 import {
   skillCommandText,
   skillEntrypointPath,
-  skillRelativeEntrypoint,
   skillRunner,
   quotePowerShell
 } from '../src/toolforge-skill-command.mjs';
-import { buildToolforgeSkillRunner, findToolforgeSkill } from '../src/server.mjs';
+import { buildToolforgeSkillRunner } from '../src/server.mjs';
 import { createToolforgeTestRoot } from './helpers/toolforge-root.mjs';
 
 const toolforgeFixture = await createToolforgeTestRoot();
@@ -221,7 +220,6 @@ test('skill runner uses manifest id and executable entrypoint, not display name 
     ]
   }));
 
-  assert.equal(findToolforgeSkill('Roadmap Validator', manifestPath).id, 'roadmap-validator');
   assert.equal(buildToolforgeSkillRunner('roadmap-validator', manifestPath, 'C:\\dev'), null);
   assert.equal(buildToolforgeSkillRunner('research-questions', manifestPath, 'C:\\dev'), null);
 });
@@ -234,33 +232,6 @@ test('skill paths normalize manifest entrypoints without duplicating skills dire
   assert.deepEqual(
     skillRunner({ id: 'parallel-search', entrypoint: 'skills/parallel-search/dist/index.js' }, 'C:\\dev'),
     ['node', ['C:\\dev\\skills\\parallel-search\\dist\\index.js']]
-  );
-});
-
-test('skillRelativeEntrypoint normalizes slashes and strips redundant skill directory prefix', () => {
-  assert.equal(
-    skillRelativeEntrypoint({ id: 'my-skill' }),
-    'SKILL.md'
-  );
-  assert.equal(
-    skillRelativeEntrypoint({ id: 'my-skill', entrypoint: 'src/main.js' }),
-    'src\\main.js'
-  );
-  assert.equal(
-    skillRelativeEntrypoint({ id: 'my-skill', entrypoint: 'skills/my-skill/src/main.js' }),
-    'src\\main.js'
-  );
-  assert.equal(
-    skillRelativeEntrypoint({ id: 'my-skill', entrypoint: 'SKILLS/MY-SKILL/src/main.js' }),
-    'src\\main.js'
-  );
-  assert.equal(
-    skillRelativeEntrypoint({ id: 'my-skill', entrypoint: 'skills\\my-skill\\src\\main.js' }),
-    'src\\main.js'
-  );
-  assert.equal(
-    skillRelativeEntrypoint({ id: 'my-skill', entrypoint: 'skills/other-skill/src/main.js' }),
-    'skills\\other-skill\\src\\main.js'
   );
 });
 

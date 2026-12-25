@@ -25,13 +25,6 @@ export function skillDirectory(skill, toolforgeRoot = DEFAULT_TOOLFORGE_ROOT) {
   return join(toolforgeRoot, 'skills', id);
 }
 
-export function skillRelativeEntrypoint(skill) {
-  const id = skillId(skill);
-  const entrypoint = String(skill?.entrypoint || 'SKILL.md').replace(/\//g, '\\');
-  const prefix = `skills\\${id}\\`.toLowerCase();
-  return entrypoint.toLowerCase().startsWith(prefix) ? entrypoint.slice(prefix.length) : entrypoint;
-}
-
 export function skillCommandText(skill, toolforgeRoot = DEFAULT_TOOLFORGE_ROOT) {
   const entrypoint = skillEntrypointPath(skill, toolforgeRoot);
   if (!entrypoint) return '';
