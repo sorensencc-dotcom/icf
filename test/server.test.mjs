@@ -1,62 +1,103 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import cp from 'node:child_process';
-import { getPullRequests } from '../src/server.mjs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildTrmBacklogCards, createGatewayServer, getPullRequests } from '../src/server.mjs';
 
-// getPullRequests shells out to `gh pr list` once per configured repo.
-const REPO_COUNT = 2;
+const originalExecFile = cp.execFile;
+const originalExecFileSync = cp.execFileSync;
+const originalDateNow = Date.now;
 
-test('getPullRequests fetches and caches PRs from GitHub', async () => {
-  const originalExecFileSync = cp.execFileSync;
-  const originalDateNow = Date.now;
+// Each `gh pr list` call is held here until the test answers it.
+let ghCalls = [];
+let mockTime = originalDateNow();
 
+const repoOf = (args) => args[args.indexOf('--repo') + 1];
+const prFor = (repo, number, state = 'OPEN') => ({ number, title: `PR ${number}`, state, url: `https://github.com/${repo}/pull/${number}` });
+const answer = (calls, number, state) => {
+  for (const call of calls) call.callback(null, JSON.stringify([prFor(call.repo, number, state)]), '');
+};
+const expireCache = () => { mockTime += 120_000; };
+const numbers = (prs) => prs.map((pr) => pr.number).sort();
+
+test.before(() => {
+  Date.now = () => mockTime;
+  cp.execFile = (file, args, options, callback) => {
+    if (file !== 'gh') return originalExecFile(file, args, options, callback);
+    ghCalls.push({ repo: repoOf(args), callback });
+  };
+  cp.execFileSync = (file, ...rest) => {
+    assert.notEqual(file, 'gh', 'gh must not run synchronously');
+    return originalExecFileSync(file, ...rest);
+  };
+});
+
+test.after(() => {
+  cp.execFile = originalExecFile;
+  cp.execFileSync = originalExecFileSync;
+  Date.now = originalDateNow;
+});
+
+test('a backlog built before the first fetch finishes still shows the merged PR', async () => {
+  const inbox = mkdtempSync(join(tmpdir(), 'icf-pr-'));
   try {
-    let mockTime = originalDateNow() + 1000000;
-    Date.now = () => mockTime;
+    const url = 'https://github.com/sorensencc-dotcom/toolforge/pull/7';
+    writeFileSync(join(inbox, 'ledger.jsonl'), `${JSON.stringify({ id: 'act-cold-start', status: 'STAGED', pr_url: url })}\n`);
 
-    let execCalls = 0;
-    cp.execFileSync = (file, args, options) => {
-      execCalls++;
-      assert.equal(file, 'gh');
-      assert.deepEqual(args.slice(0, 2), ['pr', 'list']);
-      assert.equal(options.encoding, 'utf8');
-      const repo = args[args.indexOf('--repo') + 1];
-      return JSON.stringify([
-        { number: 1, title: 'Test PR 1', state: 'OPEN', repo },
-        { number: 2, title: 'Test PR 2', state: 'MERGED', repo }
-      ]);
-    };
+    const building = buildTrmBacklogCards(inbox);
+    answer(ghCalls, 7, 'MERGED');
+    const card = (await building).find((item) => item.id === 'act-cold-start');
 
-    // 1. First call should execute CLI per repo and populate cache
-    const prs1 = getPullRequests();
-    assert.equal(execCalls, REPO_COUNT, `execCalls was ${execCalls}`);
-    assert.equal(prs1.length, 2 * REPO_COUNT);
-    assert.equal(prs1[0].number, 1);
-
-    // 2. Second call within TTL should use cache
-    mockTime += 10000; // 10 seconds later
-    const prs2 = getPullRequests();
-    assert.equal(execCalls, REPO_COUNT); // Not called again
-    assert.deepEqual(prs1, prs2);
-
-    // 3. Third call after TTL should execute CLI again
-    mockTime += 60000; // 60 more seconds later (past 60s TTL)
-    const prs3 = getPullRequests();
-    assert.equal(execCalls, 2 * REPO_COUNT); // Called again
-    assert.deepEqual(prs1, prs3);
-
-    // 4. Test error handling
-    mockTime += 1000000; // Force cache expiration
-    cp.execFileSync = () => {
-      throw new Error('Command failed');
-    };
-
-    const prs4 = getPullRequests();
-    // In error case it falls back to the old cache value, which is prs3
-    assert.deepEqual(prs4, prs3);
-
+    assert.equal(card.pr_state, 'MERGED');
+    assert.equal(card.status, 'COMPLETED');
   } finally {
-    cp.execFileSync = originalExecFileSync;
-    Date.now = originalDateNow;
+    rmSync(inbox, { recursive: true, force: true });
   }
+});
+
+test('a slow gh delays neither server creation nor another request', async () => {
+  expireCache();
+  ghCalls = [];
+  const server = createGatewayServer({ historyAdapter: {}, disableWatcher: true });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const other = await fetch(`${base}/api/actions/status`, { signal: AbortSignal.timeout(5000) });
+    assert.equal(other.status, 200);
+    assert.equal(ghCalls.length, 2, 'both repos are fetched in parallel');
+  } finally {
+    answer(ghCalls, 8);
+    await new Promise((done) => server.close(done));
+  }
+});
+
+test('a stale cache answers at once and refreshes once in the background', async () => {
+  await getPullRequests();
+  expireCache();
+  ghCalls = [];
+
+  assert.deepEqual(numbers(await getPullRequests()), [8, 8]);
+  await getPullRequests();
+  assert.equal(ghCalls.length, 2, 'one refresh in flight, not one per caller');
+
+  answer(ghCalls, 9);
+  await new Promise(setImmediate);
+  assert.deepEqual(numbers(await getPullRequests()), [9, 9]);
+});
+
+test('a repo whose fetch fails keeps its previous PRs', async () => {
+  expireCache();
+  ghCalls = [];
+  await getPullRequests();
+
+  const [failing, healthy] = ghCalls;
+  failing.callback(new Error('gh timed out'), '', '');
+  answer([healthy], 10);
+  await new Promise(setImmediate);
+
+  const byRepo = Object.fromEntries((await getPullRequests()).map((pr) => [pr.url.split('/pull/')[0], pr.number]));
+  assert.equal(byRepo[`https://github.com/${failing.repo}`], 9);
+  assert.equal(byRepo[`https://github.com/${healthy.repo}`], 10);
 });

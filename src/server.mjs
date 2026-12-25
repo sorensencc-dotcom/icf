@@ -23,9 +23,10 @@ import {
   PROMOTE_RESERVATION_TTL_MS, reservationActive, SPIKE_RESERVATION_TTL_MS
 } from './card-lifecycle.mjs';
 
-let prCache = { timestamp: 0, prs: [] };
-let prFetchInProgress = false;
+const PR_REPOS = ['sorensencc-dotcom/toolforge', 'sorensencc-dotcom/sigil'];
 const PR_CACHE_TTL_MS = 60_000;
+let prCache = { timestamp: 0, byRepo: new Map() };
+let prRefresh = null;
 
 let trmBacklogCache = new Map();
 let trmBacklogPendingPromises = new Map();
@@ -66,41 +67,41 @@ export function invalidateTrmBacklogCache(inboxBase = null) {
   }
 }
 
-function refreshPullRequestsAsync() {
-  if (prFetchInProgress) return;
-  prFetchInProgress = true;
-  const repos = ['sorensencc-dotcom/toolforge', 'sorensencc-dotcom/sigil'];
-  const allPrs = [];
-  try {
-    for (const repo of repos) {
-      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) continue;
+// Resolves to null on failure, so the caller keeps that repo's previous PRs.
+function fetchRepoPullRequests(repo) {
+  return new Promise((done) => {
+    cp.execFile('gh', [
+      'pr', 'list',
+      '--repo', repo,
+      '--limit', '25',
+      '--state', 'all',
+      '--json', 'number,title,state,url,createdAt,mergedAt,headRefName,body'
+    ], {
+      cwd: resolve(TOOLFORGE_ROOT),
+      encoding: 'utf8',
+      timeout: 3000,
+      windowsHide: true
+    }, (err, stdout) => {
       try {
-        const raw = cp.execFileSync('gh', [
-          'pr', 'list',
-          '--repo', repo,
-          '--limit', '25',
-          '--state', 'all',
-          '--json', 'number,title,state,url,createdAt,mergedAt,headRefName,body'
-        ], {
-          cwd: resolve(TOOLFORGE_ROOT),
-          encoding: 'utf8',
-          timeout: 3000,
-          windowsHide: true
-        });
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          allPrs.push(...parsed);
-        }
-      } catch {}
-    }
-    if (allPrs.length > 0) {
-      prCache = { timestamp: Date.now(), prs: allPrs };
-    } else {
-      prCache.timestamp = Date.now();
-    }
-  } catch {} finally {
-    prFetchInProgress = false;
-  }
+        const parsed = err ? null : JSON.parse(stdout);
+        done(Array.isArray(parsed) ? parsed : null);
+      } catch {
+        done(null);
+      }
+    });
+  });
+}
+
+function refreshPullRequests() {
+  prRefresh ??= Promise.all(PR_REPOS.map(async (repo) => {
+    const prs = await fetchRepoPullRequests(repo);
+    if (prs) prCache.byRepo.set(repo, prs);
+  })).then(() => {
+    prCache.timestamp = Date.now();
+  }).finally(() => {
+    prRefresh = null;
+  });
+  return prRefresh;
 }
 
 export function canonicalCardSlug(id) {
@@ -114,12 +115,13 @@ export function canonicalCardSlug(id) {
     .trim();
 }
 
-export function getPullRequests() {
-  const now = Date.now();
-  if (now - prCache.timestamp > PR_CACHE_TTL_MS) {
-    refreshPullRequestsAsync();
+// Only an empty cache waits for gh. A stale one answers at once and refreshes behind the caller.
+export async function getPullRequests() {
+  if (Date.now() - prCache.timestamp > PR_CACHE_TTL_MS) {
+    const refresh = refreshPullRequests().catch(() => {});
+    if (!prCache.timestamp) await refresh;
   }
-  return prCache.prs || [];
+  return PR_REPOS.flatMap((repo) => prCache.byRepo.get(repo) || []);
 }
 
 export function parseJsonBody(req) {
@@ -183,6 +185,8 @@ export async function buildTrmBacklogCards(inboxBase = trmInboxDir()) {
   const archiveDir = resolve(TOOLFORGE_ROOT, '.harness/tasks/archive');
   const outboxDir = resolve(inboxBase, 'outbox');
   const completedOutboxDir = resolve(inboxBase, 'completed/outbox');
+  // Before the file reads: a wait here must not age the data they return.
+  const prs = await getPullRequests();
 
   const parseReceiptTime = (d) => {
     const raw = d.completed_at || d.dispatched_at || d.timestamp || d.processed_at;
@@ -385,7 +389,6 @@ export async function buildTrmBacklogCards(inboxBase = trmInboxDir()) {
       if (DEFAULT_REPO_MAP[dKey]) card.repo = DEFAULT_REPO_MAP[dKey];
     }
   }
-  const prs = getPullRequests();
   for (const card of cards) {
     let matchedPr = null;
     // A recorded PR URL is authoritative. PR numbers repeat across repositories.
@@ -1008,11 +1011,8 @@ const SCHEDULED_TASKS = {
 };
 
 export function createGatewayServer(options = {}) {
-  // Pre-warm TRM backlog and PR caches in the background on startup
-  try {
-    refreshTrmBacklogAsync().catch(() => {});
-    refreshPullRequestsAsync();
-  } catch {}
+  // Pre-warm the TRM backlog, and with it the PR cache, in the background on startup
+  refreshTrmBacklogAsync().catch(() => {});
 
   const toolforgeRoot = resolve(options.toolforgeRoot || TOOLFORGE_ROOT);
   const toolforgeManifestPath = options.toolforgeManifestPath || join(toolforgeRoot, 'manifest.json');
@@ -1255,7 +1255,7 @@ export function createGatewayServer(options = {}) {
         res.end(JSON.stringify({ ok: false, error: 'Forbidden: loopback only' }));
         return;
       }
-      prCache = { timestamp: 0, prs: [] };
+      prCache = { timestamp: 0, byRepo: new Map() };
       clearTrailTelemetryCache();
       broadcastSseEvent('cache_cleared', { timestamp: new Date().toISOString() });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=UTF-8' });
@@ -1747,7 +1747,7 @@ export function createGatewayServer(options = {}) {
           }
 
           const receipts = Array.from(receiptMap.values());
-          const prs = getPullRequests();
+          const prs = await getPullRequests();
 
           for (const r of receipts) {
             if (r.pr_url) continue;
@@ -1782,7 +1782,7 @@ export function createGatewayServer(options = {}) {
         res.setHeader('Content-Type', 'application/json; charset=UTF-8');
         res.setHeader('Access-Control-Allow-Origin', '*');
         try {
-          const prs = getPullRequests();
+          const prs = await getPullRequests();
           res.writeHead(200);
           res.end(JSON.stringify({ status: 'SUCCESS', count: prs.length, prs }));
         } catch (err) {
