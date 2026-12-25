@@ -5016,21 +5016,6 @@ flowchart TD
     }
   }
 
-  function old_applyTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
-    document.body.setAttribute('data-theme', theme);
-    try {
-      localStorage.setItem('icf-theme', theme);
-    } catch (e) {}
-
-    const btnP = document.getElementById('btnThemeParchment');
-    const btnF = document.getElementById('btnThemeForge');
-    if (btnP && btnF) {
-      btnP.classList.toggle('active', theme === 'parchment');
-      btnF.classList.toggle('active', theme === 'forge');
-    }
-  }
-
   function toggleTheme() {
     const current = document.documentElement.getAttribute('data-theme') || 'parchment';
     applyTheme(current === 'parchment' ? 'forge' : 'parchment');
