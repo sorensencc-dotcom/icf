@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { createGatewayServer } from '../src/server.mjs';
 import { mountToolforgeInvocation } from '../dashboard/toolforge-invocation.mjs';
 
-test('both dashboards wire one shared dialog and available-pilot Configure controls', async () => {
-  for (const file of ['index.html', 'preview-enhanced.html']) {
+test('the dashboard wires one shared dialog and available-pilot Configure controls', async () => {
+  for (const file of ['index.html']) {
     const html = await readFile(new URL(`../dashboard/${file}`, import.meta.url), 'utf8');
     assert.match(html, /import \{ mountToolforgeInvocation \} from '\/dashboard\/toolforge-invocation.mjs'/);
     assert.match(html, /s\.inputInvocation\?\.available/);

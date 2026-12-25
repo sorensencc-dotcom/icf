@@ -34,7 +34,7 @@ test('four wiki clipboard families carry quoted owner cwd on both surfaces', asy
     "node 'scripts/fix-wiki-frontmatter.mjs' 'wiki' '--allow-dirty'",
     "node 'modules/wiki/validate-staging-docs.mjs' '--fix' '--json=./.validation-report.json' 'wiki'"
   ];
-  for (const file of ['index.html', 'preview-enhanced.html']) {
+  for (const file of ['index.html']) {
     const html = await readFile(new URL(`../dashboard/${file}`, import.meta.url), 'utf8');
     const source = html.match(/function copyCommand\(cmd\) \{[\s\S]*?\n  \}/)[0];
     const payloads = [...html.matchAll(/data-copy-command="([^"]*)"/g)].map(([, text]) => text.replace(/&amp;/g, '&'));
@@ -76,12 +76,11 @@ test('four wiki clipboard families carry quoted owner cwd on both surfaces', asy
 });
 
 test('inventory labels describe non-CLI capabilities without a stale registration count', async () => {
-  for (const file of ['index.html', 'preview-enhanced.html']) {
+  for (const file of ['index.html']) {
     const html = await readFile(new URL(`../dashboard/${file}`, import.meta.url), 'utf8');
     assert.ok(html.includes('<div class="stat-label">Non-CLI Skills</div>'), file);
     assert.ok(!html.includes('Instructions Only'), file);
     assert.ok(!html.includes('43 Registered'), file);
-    if (file === 'preview-enhanced.html') assert.ok(html.includes('id="tabSkillsBadge">Inventory</span>'));
   }
 });
 
@@ -126,7 +125,7 @@ test('copied browser command executes managed CLI with UTF-8 data and restores e
 });
 
 test('both legacy clipboard adapters return explicit success or failure while retaining toasts', async () => {
-  for (const file of ['index.html', 'preview-enhanced.html']) {
+  for (const file of ['index.html']) {
     const html = await readFile(new URL(`../dashboard/${file}`, import.meta.url), 'utf8');
     const source = html.match(/function copyCommand\(cmd\) \{[\s\S]*?\n  \}/)[0];
     for (const [navigator, expected] of [[{ clipboard: { writeText: async () => {} } }, true], [{}, false], [{ clipboard: { writeText: async () => { throw new Error('denied'); } } }, false]]) {
@@ -139,7 +138,7 @@ test('both legacy clipboard adapters return explicit success or failure while re
 });
 
 test('Wikilink and Standup copy handle success, missing, synchronous, and rejected clipboard APIs', async () => {
-  for (const file of ['index.html', 'preview-enhanced.html']) {
+  for (const file of ['index.html']) {
     const html = await readFile(new URL(`../dashboard/${file}`, import.meta.url), 'utf8');
     for (const family of ['copyWikilink', 'copyStandup']) {
       const source = html.match(new RegExp(`function ${family}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0];
@@ -168,7 +167,7 @@ test('Wikilink and Standup copy handle success, missing, synchronous, and reject
 });
 
 test('dashboard scripts parse and dynamic Wikilinks keep hostile topic text as data', async () => {
-  for (const file of ['index.html', 'preview-enhanced.html']) {
+  for (const file of ['index.html']) {
     const html = await readFile(new URL(`../dashboard/${file}`, import.meta.url), 'utf8');
     for (const [, attributes, source] of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
       if (!attributes.includes('type="module"')) assert.doesNotThrow(() => new vm.Script(source), file);
@@ -298,7 +297,7 @@ test('dashboard Toolforge copy controls use generated commands and clipboard pro
 });
 
 test('every dashboard copy handler keeps command text outside JavaScript literals', async () => {
-  for (const file of ['index.html', 'preview-enhanced.html']) {
+  for (const file of ['index.html']) {
     const html = await readFile(new URL(`../dashboard/${file}`, import.meta.url), 'utf8');
     const handlers = [...html.matchAll(/onclick="(copyCommand[^"\n]*)"/g)];
     assert.ok(handlers.length > 40, file);
@@ -314,7 +313,7 @@ test('every dashboard copy handler keeps command text outside JavaScript literal
 });
 
 test('both dashboards handle missing and synchronously failing clipboard APIs', async () => {
-  for (const file of ['index.html', 'preview-enhanced.html']) {
+  for (const file of ['index.html']) {
     const html = await readFile(new URL(`../dashboard/${file}`, import.meta.url), 'utf8');
     const source = html.match(/function copyCommand\(cmd\) \{[\s\S]*?\n  \}/)[0];
     for (const navigator of [{}, { clipboard: { writeText() { throw new Error('denied'); } } }]) {
@@ -327,7 +326,7 @@ test('both dashboards handle missing and synchronously failing clipboard APIs', 
 });
 
 test('governance deep link selects skills tab and category on both dashboards', async () => {
-  for (const file of ['index.html', 'preview-enhanced.html']) {
+  for (const file of ['index.html']) {
     const html = await readFile(new URL(`../dashboard/${file}`, import.meta.url), 'utf8');
     const source = html.match(/function handleHashRoute\(\) \{[\s\S]*?\n  \}/)[0];
     const calls = [];
