@@ -13,3 +13,6 @@ dist/
 
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 graft/
+
+# Rewritten by the daily status task; the dashboard reads the local copy.
+dashboard/daily_status.json
