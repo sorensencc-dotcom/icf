@@ -49,11 +49,9 @@ test('ICF Gateway Server serves static dashboard and reporting routes', async ()
     const snapshotData = await resTrmSnapshot.json();
     assert.ok(snapshotData.topics_total !== undefined || snapshotData.notebooks !== undefined || snapshotData.notebook_findings !== undefined);
 
-    // 5. Static resolution fallback for /modules/wiki/daily_status.json
-    const resWikiDaily = await fetch(`${baseUrl}/modules/wiki/daily_status.json`);
-    assert.equal(resWikiDaily.status, 200);
-    const wikiDailyData = await resWikiDaily.json();
-    assert.ok(wikiDailyData.trm_intelligence !== undefined);
+    // 5. Static resolution fallback from /modules/wiki/ to the dashboard directory
+    const resWikiAsset = await fetch(`${baseUrl}/modules/wiki/toolforge-invocation.mjs`);
+    assert.equal(resWikiAsset.status, 200);
 
     // 6. Path traversal prevention test with raw path
     const resTraversalStatus = await new Promise((resolve, reject) => {
