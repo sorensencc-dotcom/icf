@@ -1,0 +1,19 @@
+src/server.mjs
+  s_0bf243b8a68fd1::t_f3327ee9e04f3c 4,747-756,2636-2643,2647-2648,2651-2653,2657,2661-2663
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d6f1bd3eb3f5bcb23ba9e2dc67f808fd136b7afe",
+  "prompts": {},
+  "sessions": {
+    "s_0bf243b8a68fd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0cb75de9-25bb-4f91-a83c-14da16619e65",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
