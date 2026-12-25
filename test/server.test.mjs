@@ -101,3 +101,15 @@ test('a repo whose fetch fails keeps its previous PRs', async () => {
   assert.equal(byRepo[`https://github.com/${failing.repo}`], 9);
   assert.equal(byRepo[`https://github.com/${healthy.repo}`], 10);
 });
+
+test('a cache older than the stale limit waits for fresh PRs', async () => {
+  mockTime += 10 * 60_000;
+  ghCalls = [];
+  let settled = false;
+  const pending = getPullRequests().then((prs) => { settled = true; return prs; });
+  await new Promise(setImmediate);
+  assert.equal(settled, false, 'answered with PRs from before the idle gap');
+
+  answer(ghCalls, 11);
+  assert.deepEqual(numbers(await pending), [11, 11]);
+});
