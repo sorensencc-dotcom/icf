@@ -36,13 +36,3 @@ export function validateRoutingFacts(input) {
     reviewState
   });
 }
-
-export function interpretReport(report, routingFacts) {
-  if (!isRecord(report)) throw new TypeError('report must be an object');
-  try {
-    const facts = validateRoutingFacts(routingFacts);
-    return { status: facts.state === 'unavailable' ? 'INTERPRETATION_UNAVAILABLE' : 'AVAILABLE', report, routingFacts: facts };
-  } catch {
-    return { status: 'INTERPRETATION_UNAVAILABLE', report, routingFacts: null };
-  }
-}

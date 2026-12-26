@@ -285,22 +285,3 @@ export function normalizeActions(value, { identity = {}, requireStatus = false }
     requireStatus
   }));
 }
-
-export function createActionContinuity({ store, sourceSystem, categoryId } = {}) {
-  if (!store || typeof store.upsertAction !== 'function' || typeof store.listActions !== 'function' ||
-      typeof store.carryForwardActions !== 'function') {
-    throw new TypeError('A snapshot store with action continuity support is required');
-  }
-  const defaults = { sourceSystem, categoryId };
-  return {
-    upsertAction(action) {
-      return store.upsertAction({ ...defaults, ...action });
-    },
-    listActions(options = {}) {
-      return store.listActions({ ...defaults, ...options });
-    },
-    carryForwardActions(weekKey) {
-      return store.carryForwardActions({ ...defaults, weekKey });
-    }
-  };
-}
