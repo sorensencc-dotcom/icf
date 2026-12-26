@@ -4,9 +4,11 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createGatewayServer } from '../src/server.mjs';
 import { withDiskLockSync } from '../src/disk-lock.mjs';
+
+const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 process.env.TRM_GDRIVE_ARCHIVE_DIR = join(tmpdir(), 'icf-race-no-gdrive-archive');
 process.env.TRM_GDRIVE_OUTBOX_DIR = join(tmpdir(), 'icf-race-no-gdrive-outbox');
@@ -31,7 +33,7 @@ function readLedger(dir) {
 function runChild(script) {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
-      cwd: 'C:\\dev\\icf',
+      cwd: REPO_ROOT,
       env: { ...process.env },
       stdio: ['ignore', 'pipe', 'pipe']
     });
@@ -65,7 +67,7 @@ test('dual-process POST /promote serializes on ledger.jsonl.lock and allows at m
   const server = createGatewayServer({ mockExternal: true });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const serverUrl = pathToFileURL(resolve('C:\\dev\\icf\\src\\server.mjs')).href;
+  const serverUrl = pathToFileURL(resolve(REPO_ROOT, 'src/server.mjs')).href;
 
   try {
     const childPromise = runChild(`
@@ -129,7 +131,7 @@ test('POST /promote completed-receipt reconciliation holds ledger.jsonl.lock and
   const server = createGatewayServer({ mockExternal: true });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const lockModuleUrl = pathToFileURL(resolve('C:\\dev\\icf\\src\\disk-lock.mjs')).href;
+  const lockModuleUrl = pathToFileURL(resolve(REPO_ROOT, 'src/disk-lock.mjs')).href;
   const ledgerPath = join(inboxDir, 'ledger.jsonl');
 
   try {
@@ -182,8 +184,8 @@ test('dual-process POST /approve prevents double approval and respects concurren
   const server = createGatewayServer({ mockExternal: true });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const serverUrl = pathToFileURL(resolve('C:\\dev\\icf\\src\\server.mjs')).href;
-  const approvalUrl = pathToFileURL(resolve('C:\\dev\\icf\\src\\approval.mjs')).href;
+  const serverUrl = pathToFileURL(resolve(REPO_ROOT, 'src/server.mjs')).href;
+  const approvalUrl = pathToFileURL(resolve(REPO_ROOT, 'src/approval.mjs')).href;
 
   try {
     // 1. Concurrent writer-seat claim + approve: seat is claimed before approve's decision runs
@@ -252,7 +254,7 @@ test('dual-process POST /promote reserves non-ledger card and allows at most one
   const server = createGatewayServer({ mockExternal: true });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
-  const serverUrl = pathToFileURL(resolve('C:\\dev\\icf\\src\\server.mjs')).href;
+  const serverUrl = pathToFileURL(resolve(REPO_ROOT, 'src/server.mjs')).href;
 
   try {
     const childPromise = runChild(`
