@@ -306,27 +306,6 @@ export function validateWeeklyRetroReport(report, options = {}) {
   };
 }
 
-export function validateApiResponse(response, options = {}) {
-  const errors = [];
-  if (!isRecord(response)) return { ok: false, errors: ['response: must be an object'] };
-
-  if (response.status === API_SUCCESS_STATUS) {
-    if (!('data' in response)) addError(errors, 'data', 'is required for SUCCESS');
-    else {
-      const reportResult = validateWeeklyRetroReport(response.data, options);
-      errors.push(...reportResult.errors.map(error => `data.${error}`));
-    }
-  } else if (response.status === API_UNAVAILABLE_STATUS) {
-    if (typeof response.error !== 'string' || response.error.length === 0) {
-      addError(errors, 'error', 'must be a non-empty string for UNAVAILABLE');
-    }
-  } else {
-    addError(errors, 'status', `must be ${API_SUCCESS_STATUS} or ${API_UNAVAILABLE_STATUS}`);
-  }
-
-  return { ok: errors.length === 0, errors };
-}
-
 export function serializeApiSuccess(report) {
   const validation = validateWeeklyRetroReport(report);
   if (!validation.ok) {

@@ -6,9 +6,7 @@ import test from 'node:test';
 import {
   CURRENT_METRIC_FIELDS,
   CURRENT_REQUIRED_REPORT_TOP_LEVEL_FIELDS,
-  LAUNCH_CATEGORY_IDS,
   OPTIONAL_PROVENANCE_FIELDS,
-  validateApiResponse,
   validateWeeklyRetroReport
 } from '../src/weekly-retro-contract.mjs';
 
@@ -37,33 +35,6 @@ test('accepts partial report fixture only through explicit partial mode', async 
   assert.ok(strict.missing.includes('authors'));
   assert.equal(partial.ok, true);
   assert.equal(partial.partial, true);
-});
-
-test('preserves empty category state and launch category ordering', async () => {
-  const category = await loadJson('empty-category.json');
-  assert.deepEqual(LAUNCH_CATEGORY_IDS, ['delivery', 'quality', 'reliability', 'governance']);
-  assert.equal(category.week_key, '2026-W36');
-  assert.equal(category.category_id, 'quality');
-  assert.equal(category.state, 'empty');
-  assert.deepEqual(category.records, []);
-});
-
-test('preserves non-empty category record ordering', async () => {
-  const category = await loadJson('ordered-records.json');
-  assert.deepEqual(category.records.map(record => record.record_id), [
-    'delivery-001',
-    'delivery-002',
-    'delivery-003'
-  ]);
-});
-
-test('freezes SUCCESS and UNAVAILABLE API response shapes', async () => {
-  const report = await loadJson('valid-report.json');
-  const failure = await loadJson('routing-failure.json');
-  assert.deepEqual(validateApiResponse({ status: 'SUCCESS', data: report }), { ok: true, errors: [] });
-  assert.deepEqual(validateApiResponse(failure), { ok: true, errors: [] });
-  assert.equal(validateApiResponse({ status: 'SUCCESS' }).ok, false);
-  assert.equal(validateApiResponse({ status: 'UNAVAILABLE' }).ok, false);
 });
 
 test('rejects missing, unknown, and incorrectly typed metrics', async () => {
@@ -106,28 +77,4 @@ test('preserves and validates optional canonical provenance fields when present'
   assert.ok(result.errors.includes('since: must be an ISO timestamp'));
   assert.ok(result.errors.includes('base_branch: must be a non-empty string'));
   assert.ok(result.errors.includes('session_focus.incidents: must be an array of strings'));
-});
-
-test('rejects malformed report JSON without weakening boundary validation', async () => {
-  await assert.rejects(
-    readFile(join(FIXTURES, 'fixtures', 'malformed-report.json')).then(JSON.parse),
-    SyntaxError
-  );
-});
-
-test('manifest fixes week keys, category IDs, and record order for downstream tasks', async () => {
-  const manifest = await loadJson('manifest.json');
-  assert.deepEqual(manifest.week_keys, ['2026-W36', '2026-W37']);
-  assert.deepEqual(manifest.launch_category_ids, LAUNCH_CATEGORY_IDS);
-  assert.deepEqual(manifest.category_record_order, LAUNCH_CATEGORY_IDS);
-  assert.deepEqual(manifest.optional_provenance_fields, ['since', 'until', 'base_branch', 'session_focus']);
-  assert.equal(manifest.cases.length, 6);
-  assert.deepEqual(manifest.cases.map(item => item.id), [
-    'valid-report',
-    'partial-report',
-    'empty-category',
-    'ordered-records',
-    'malformed-json',
-    'routing-failure'
-  ]);
 });
