@@ -1,0 +1,21 @@
+src/server.mjs
+  s_71d1bd419ab3f1::t_3f97822da83475 729-738,1034,1082
+test/runtime-cost.test.mjs
+  s_71d1bd419ab3f1::t_1a830e2e50f73e 1-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6502ae434214d0b687939d2ae9e921592b469014",
+  "prompts": {},
+  "sessions": {
+    "s_71d1bd419ab3f1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2afe8-9f78-7993-a4ee-4976d9b08eb7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
