@@ -1,0 +1,19 @@
+test/trm-backlog-race.test.mjs
+  s_efaeb1d39bfb4b::t_551034f4fd3ba5 7,11-12,36,70,134,187-188,257
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "39020e7d7951da6349920ca25defc38ded1cd6af",
+  "prompts": {},
+  "sessions": {
+    "s_efaeb1d39bfb4b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b55289b6-6bbd-4fd7-a7ae-ad9ccc7fae04",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
