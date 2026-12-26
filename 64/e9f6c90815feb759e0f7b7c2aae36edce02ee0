@@ -1,0 +1,19 @@
+reporting/test/action-continuity.test.mjs
+  s_32de9d717a5bc2::t_5373fe940a2988 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "64e9f6c90815feb759e0f7b7c2aae36edce02ee0",
+  "prompts": {},
+  "sessions": {
+    "s_32de9d717a5bc2": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "agent-8d4d9c86-3a85-4352-94dd-97f5f9c9c127",
+        "model": "unknown"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
