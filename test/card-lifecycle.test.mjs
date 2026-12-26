@@ -256,3 +256,19 @@ test('batch-triage validates lane, limit, and writer-seat blocks', async () => {
     assert.equal(blocked.status, 409);
   });
 });
+
+test('withDiskLockSync times out without running fn or deleting a live owner lock', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'icf-lock-timeout-'));
+  const lockPath = join(dir, 'shared.lock');
+  let ran = false;
+  try {
+    acquireDiskLockSync(lockPath, 1000);
+    const owner = readFileSync(lockPath, 'utf8');
+    assert.throws(() => withDiskLockSync(lockPath, () => { ran = true; }, 60), /Timeout acquiring/);
+    assert.equal(ran, false);
+    assert.equal(readFileSync(lockPath, 'utf8'), owner);
+  } finally {
+    releaseDiskLockSync(lockPath);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

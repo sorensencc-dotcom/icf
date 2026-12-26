@@ -9,7 +9,6 @@ import {
   LAUNCH_CATEGORY_IDS,
   OPTIONAL_PROVENANCE_FIELDS,
   validateApiResponse,
-  validateCategoryFixture,
   validateWeeklyRetroReport
 } from '../src/weekly-retro-contract.mjs';
 
@@ -47,7 +46,6 @@ test('preserves empty category state and launch category ordering', async () => 
   assert.equal(category.category_id, 'quality');
   assert.equal(category.state, 'empty');
   assert.deepEqual(category.records, []);
-  assert.deepEqual(validateCategoryFixture(category), { ok: true, errors: [] });
 });
 
 test('preserves non-empty category record ordering', async () => {
@@ -57,7 +55,6 @@ test('preserves non-empty category record ordering', async () => {
     'delivery-002',
     'delivery-003'
   ]);
-  assert.deepEqual(validateCategoryFixture(category), { ok: true, errors: [] });
 });
 
 test('freezes SUCCESS and UNAVAILABLE API response shapes', async () => {

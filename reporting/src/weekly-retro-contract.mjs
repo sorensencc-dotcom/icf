@@ -110,7 +110,6 @@ export const CURRENT_METRIC_FIELDS = Object.freeze([
   'focus_area'
 ]);
 
-export const CATEGORY_FIXTURE_STATES = Object.freeze(['empty', 'success']);
 
 const METRIC_RULES = Object.freeze({
   commits: 'nonNegativeInteger',
@@ -282,32 +281,6 @@ function validateReportShape(report, { allowPartial }) {
   }
 
   return { errors, missing: [...missingTopLevel, ...metricResult.missing.map(field => `metrics.${field}`)] };
-}
-
-export function validateCategoryFixture(category) {
-  const errors = [];
-  if (!isRecord(category)) return { ok: false, errors: ['category: must be an object'] };
-  if (typeof category.week_key !== 'string' || !/^\d{4}-W\d{2}$/.test(category.week_key)) {
-    addError(errors, 'week_key', 'must be an ISO week key');
-  }
-  if (!LAUNCH_CATEGORY_IDS.includes(category.category_id)) {
-    addError(errors, 'category_id', 'must be one of the launch category IDs');
-  }
-  if (!CATEGORY_FIXTURE_STATES.includes(category.state)) {
-    addError(errors, 'state', 'must be an accepted category fixture state');
-  }
-  if (!Array.isArray(category.records)) addError(errors, 'records', 'must be an array');
-  if (category.state === 'success' && Array.isArray(category.records) && category.records.length === 0) {
-    addError(errors, 'records', 'must contain at least one record for success');
-  }
-  if (Array.isArray(category.records)) {
-    for (const [index, record] of category.records.entries()) {
-      if (!isRecord(record) || typeof record.record_id !== 'string' || record.record_id.length === 0) {
-        addError(errors, `records[${index}].record_id`, 'must be a non-empty string');
-      }
-    }
-  }
-  return { ok: errors.length === 0, errors };
 }
 
 export function validateWeeklyRetroReport(report, options = {}) {

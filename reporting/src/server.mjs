@@ -120,14 +120,3 @@ export function createReportingServer({
     }
   });
 }
-
-export function startReportingServer({ port = Number(process.env.PORT || 0), reportPath = process.env.ICF_WEEKLY_RETRO_PATH || DEFAULT_REPORT_PATH } = {}) {
-  const server = createReportingServer({ reportPath });
-  return new Promise((resolveServer, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => {
-      server.off('error', reject);
-      resolveServer(server);
-    });
-  });
-}

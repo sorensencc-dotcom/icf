@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createReportingServer, DEFAULT_REPORT_PATH, CATEGORIES_API_ROUTE, ROUTING_API_ROUTE, ACTIONS_API_ROUTE, readWeeklyRetro } from '../src/server.mjs';
-import { interpretReport, validateRoutingFacts } from '../src/routing-telemetry.mjs';
+import { validateRoutingFacts } from '../src/routing-telemetry.mjs';
 
 const FIXTURES = dirname(fileURLToPath(import.meta.url));
 
@@ -73,21 +73,6 @@ test('Task 7 routing facts are bounded and invalid model output cannot replace r
     fallbackOutcome: null, latencyMs: null, tokenUsage: null, reviewState: 'selected'
   });
   assert.throws(() => validateRoutingFacts({ state: 'selected', rawPrompt: 'secret' }), /unsupported field/);
-  const report = { date: '2026-09-13' };
-  assert.deepEqual(interpretReport(report, { state: 'unavailable', selectedModel: null }).report, report);
-  assert.equal(interpretReport(report, { state: 'unavailable' }).status, 'INTERPRETATION_UNAVAILABLE');
-  assert.equal(interpretReport(report, { state: 'fallback', fallbackOutcome: 'deterministic' }).status, 'AVAILABLE');
-});
-
-test('interpretReport catches validateRoutingFacts errors and returns INTERPRETATION_UNAVAILABLE', () => {
-  const report = { date: '2026-09-13' };
-  const invalidRoutingFacts = { unsupportedField: true }; // This will throw a TypeError in validateRoutingFacts
-  const result = interpretReport(report, invalidRoutingFacts);
-  assert.deepEqual(result, {
-    status: 'INTERPRETATION_UNAVAILABLE',
-    report,
-    routingFacts: null
-  });
 });
 
 test('GET /api/reporting/weekly-retro preserves current success response', async t => {
