@@ -1738,18 +1738,6 @@ export function createGatewayServer(options = {}) {
           }
 
           const receipts = Array.from(receiptMap.values());
-          const prs = await getPullRequests();
-
-          for (const r of receipts) {
-            if (r.pr_url) continue;
-            const matchedPr = prs.find(p => prReferencesCard({ id: r.action_id, issue_url: r.issue_url, pr_branch: r.pr_branch }, p));
-            if (matchedPr) {
-              r.pr_url = matchedPr.url;
-              r.pr_number = matchedPr.number;
-              r.pr_title = matchedPr.title;
-              r.pr_state = matchedPr.state;
-            }
-          }
           receipts.sort((a, b) => {
             const aPending = a.status !== 'COMPLETED';
             const bPending = b.status !== 'COMPLETED';
@@ -1760,6 +1748,18 @@ export function createGatewayServer(options = {}) {
             return timeB - timeA;
           });
           const sliced = receipts.slice(0, 40);
+          const prs = await getPullRequests();
+
+          for (const r of sliced) {
+            if (r.pr_url) continue;
+            const matchedPr = prs.find(p => prReferencesCard({ id: r.action_id, issue_url: r.issue_url, pr_branch: r.pr_branch }, p));
+            if (matchedPr) {
+              r.pr_url = matchedPr.url;
+              r.pr_number = matchedPr.number;
+              r.pr_title = matchedPr.title;
+              r.pr_state = matchedPr.state;
+            }
+          }
           res.writeHead(200);
           res.end(JSON.stringify({ status: 'SUCCESS', total: receipts.length, count: sliced.length, receipts: sliced }));
         } catch (err) {
