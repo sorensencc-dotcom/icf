@@ -726,7 +726,16 @@ function createReportingHistory(options = {}) {
     for (const category of CATEGORY_REGISTRY.categories) {
       for (const window of SUPPORTED_TREND_WINDOWS) {
         const weeksInWindow = weekRange(toWeek, window);
-        historyAdapter.rebuildSummaries({ fromWeek: weeksInWindow[0], toWeek, categoryId: category.id });
+        const range = { fromWeek: weeksInWindow[0], toWeek, categoryId: category.id };
+        // Snapshot inserts, changes and redactions invalidate overlapping windows.
+        try {
+          const cached = store.getTrendSummary?.({ sourceSystem, sourceId, window, ...range });
+          if (cached?.summary && cached.isStale === false) continue;
+        } catch (error) {
+          // Rebuild unreadable summary JSON from the original snapshots.
+          if (!(error instanceof SyntaxError)) throw error;
+        }
+        historyAdapter.rebuildSummaries(range);
       }
     }
   }
@@ -1022,6 +1031,7 @@ export function createGatewayServer(options = {}) {
 
   const sseClients = new Set();
   function broadcastSseEvent(event, data) {
+    if (!sseClients.size) return;
     const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
     for (const client of sseClients) {
       try {
@@ -1069,6 +1079,7 @@ export function createGatewayServer(options = {}) {
         if (!filename || !filename.endsWith('.json')) return;
         if (debounceTimeout) clearTimeout(debounceTimeout);
         debounceTimeout = setTimeout(() => {
+          if (!sseClients.size) return;
           try {
             const fullPath = join(statusFeedDir, filename);
             if (existsSync(fullPath)) {
