@@ -1,0 +1,29 @@
+src/server.mjs
+  s_71d1bd419ab3f1::t_bdd46e6089e12d 1741-1750,1753
+test/outbox-page.test.mjs
+  s_2c4c1d76cb2dcf::t_4bbc934948ca8f 1-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d22cf42c062c4c0a44f967e7076514ae929a323e",
+  "prompts": {},
+  "sessions": {
+    "s_2c4c1d76cb2dcf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2afe0-7215-7740-8fe7-0a68d2335145",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    },
+    "s_71d1bd419ab3f1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2afe8-9f78-7993-a4ee-4976d9b08eb7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
