@@ -1,0 +1,37 @@
+name: test
+
+on:
+  pull_request:
+    paths-ignore: ['docs/**', 'wiki/**', '**/*.md']
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', 'wiki/**', '**/*.md']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: reporting
+            command: npm run test --workspace=reporting
+          - suite: gateway
+            command: npm run test:gateway
+    name: ${{ matrix.suite }}
+    # The gateway and its tests use Windows paths and pwsh.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # No install step: the repo has no dependencies.
+      - run: ${{ matrix.command }}
