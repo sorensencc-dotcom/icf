@@ -25,6 +25,7 @@ import {
 
 const PR_REPOS = ['sorensencc-dotcom/toolforge', 'sorensencc-dotcom/sigil'];
 const PR_CACHE_TTL_MS = 60_000;
+const PR_MAX_STALE_MS = 5 * 60_000;
 let prCache = { timestamp: 0, byRepo: new Map() };
 let prRefresh = null;
 
@@ -115,11 +116,13 @@ export function canonicalCardSlug(id) {
     .trim();
 }
 
-// Only an empty cache waits for gh. A stale one answers at once and refreshes behind the caller.
+// A slightly stale cache answers at once and refreshes behind the caller.
+// An empty one, or one left over from an idle gap, waits for gh.
 export async function getPullRequests() {
-  if (Date.now() - prCache.timestamp > PR_CACHE_TTL_MS) {
+  const age = Date.now() - prCache.timestamp;
+  if (age > PR_CACHE_TTL_MS) {
     const refresh = refreshPullRequests().catch(() => {});
-    if (!prCache.timestamp) await refresh;
+    if (age > PR_MAX_STALE_MS) await refresh;
   }
   return PR_REPOS.flatMap((repo) => prCache.byRepo.get(repo) || []);
 }
