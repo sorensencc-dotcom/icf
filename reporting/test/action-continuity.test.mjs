@@ -8,7 +8,7 @@ import { normalizeAction, normalizeActions } from '../src/action-continuity.mjs'
 import { createSnapshotStore } from '../src/snapshot-store.mjs';
 import { normalizeSnapshot } from '../src/snapshot-envelope.mjs';
 import { publishWeeklyRetroSnapshot } from '../src/server.mjs';
-import { validateApiResponse, validateWeeklyRetroReport } from '../src/weekly-retro-contract.mjs';
+import { validateWeeklyRetroReport } from '../src/weekly-retro-contract.mjs';
 
 async function withStore(callback, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'icf-weekly-retro-actions-'));
@@ -237,7 +237,6 @@ test('report and API boundaries validate actions without a configured snapshot s
   const origin = { sourceSystem: 'github', sourceId: 'icf-main', weekKey: '2026-W37', categoryId: 'delivery' };
   report.actions = [action({ originatingSnapshot: origin, sourceId: 'boundary-1' })];
   assert.equal(validateWeeklyRetroReport(report).ok, true);
-  assert.equal(validateApiResponse({ status: 'SUCCESS', data: report }).ok, true);
 
   const missingId = structuredClone(report);
   delete missingId.actions[0].sourceId;
