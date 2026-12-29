@@ -28,6 +28,11 @@ const PR_MAX_STALE_MS = 5 * 60_000;
 let prCache = { timestamp: 0, byRepo: new Map() };
 let prRefresh = null;
 
+const ISSUE_CACHE_TTL_MS = 60_000;
+const ISSUE_MAX_STALE_MS = 5 * 60_000;
+let issueCache = { timestamp: 0, byRepo: new Map() };
+let issueRefresh = null;
+
 let trmBacklogCache = new Map();
 let trmBacklogPendingPromises = new Map();
 const TRM_BACKLOG_CACHE_TTL_MS = 30_000;
@@ -102,6 +107,89 @@ function refreshPullRequests() {
     prRefresh = null;
   });
   return prRefresh;
+}
+
+export function parseGitHubIssueUrl(url) {
+  const m = String(url || '').trim().match(/^https?:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)(?:[/?#].*)?$/i);
+  if (!m) return null;
+  return { repo: m[1], number: Number(m[2]), key: `${m[1].toLowerCase()}#${m[2]}` };
+}
+
+function fetchRepoClosedIssues(repo) {
+  return new Promise((done) => {
+    cp.execFile('gh', [
+      'issue', 'list',
+      '--repo', repo,
+      '--state', 'closed',
+      '--limit', '100',
+      '--json', 'number,state,stateReason,url,closedAt'
+    ], {
+      cwd: resolve(TOOLFORGE_ROOT),
+      encoding: 'utf8',
+      timeout: 3000,
+      windowsHide: true
+    }, (err, stdout) => {
+      try {
+        const parsed = err ? null : JSON.parse(stdout);
+        done(Array.isArray(parsed) ? parsed : null);
+      } catch {
+        done(null);
+      }
+    });
+  });
+}
+
+async function getClosedIssuesForUrls(urls) {
+  const repos = [...new Set(urls.map(u => parseGitHubIssueUrl(u)?.repo).filter(Boolean))];
+  const map = new Map();
+  if (repos.length === 0 || process.env.TRM_INBOX_DIR) return map;
+
+  const age = Date.now() - issueCache.timestamp;
+  const missingRepo = repos.some(r => !issueCache.byRepo.has(r));
+  if (age > ISSUE_CACHE_TTL_MS || missingRepo) {
+    issueRefresh ??= Promise.all(repos.map(async (repo) => {
+      const issues = await fetchRepoClosedIssues(repo);
+      if (issues) issueCache.byRepo.set(repo, issues);
+    })).then(() => {
+      issueCache.timestamp = Date.now();
+    }).finally(() => {
+      issueRefresh = null;
+    });
+    if (age > ISSUE_MAX_STALE_MS || missingRepo) await issueRefresh.catch(() => {});
+  }
+
+  for (const repo of repos) {
+    for (const issue of issueCache.byRepo.get(repo) || []) {
+      if (String(issue.state || '').toUpperCase() !== 'CLOSED') continue;
+      const key = `${repo.toLowerCase()}#${issue.number}`;
+      map.set(key, issue);
+    }
+  }
+  return map;
+}
+
+export function applyClosedIssueStates(cards, closedByKey) {
+  for (const card of cards) {
+    const parsed = parseGitHubIssueUrl(card.issue_url);
+    if (!parsed) continue;
+    const closed = closedByKey.get(parsed.key);
+    if (!closed) continue;
+    card.issue_state = 'CLOSED';
+    card.issue_state_reason = closed.stateReason || null;
+    if (
+      card.status !== 'ARCHIVED' &&
+      card.status !== 'DEFERRED' &&
+      card.status !== 'DEFERRED_YAGNI' &&
+      card.status !== 'COMPLETED' &&
+      card.status !== 'DONE' &&
+      card.status !== 'CLOSED' &&
+      card.status !== 'CLOSED_NOT_PLANNED'
+    ) {
+      card.status = String(closed.stateReason || '').toUpperCase() === 'NOT_PLANNED'
+        ? 'CLOSED_NOT_PLANNED'
+        : 'COMPLETED';
+    }
+  }
 }
 
 export function canonicalCardSlug(id) {
@@ -412,6 +500,9 @@ export async function buildTrmBacklogCards(inboxBase = trmInboxDir()) {
       }
     }
   }
+
+  const closedIssuesByKey = await getClosedIssuesForUrls(cards.map(c => c.issue_url).filter(Boolean));
+  applyClosedIssueStates(cards, closedIssuesByKey);
 
   // Deduplicate twin cards across batch naming variants (e.g. act-01-* vs act-trm-*)
   const statusRank = (s) => {

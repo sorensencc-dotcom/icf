@@ -981,7 +981,7 @@
         <div class="section-label">Action Items</div>
         <div class="panel-header">
           <div class="panel-title">Top Open Action Items (TODOS.md)</div>
-          <button type="button" class="panel-action" data-copy-command="code C:\dev\TODOS.md" onclick="copyCommand(this.dataset.copyCommand)">Open TODOS →</button>
+          <button type="button" class="panel-action" title="Copy command: code C:\dev\TODOS.md" data-copy-command="code C:\dev\TODOS.md" onclick="copyCommand(this.dataset.copyCommand)">Copy open command 📋</button>
         </div>
         <ul style="list-style: none; display: flex; flex-direction: column; gap: 0.75rem;" id="dailyTodosList">
           <li class="item-card" style="border-left: 3px solid var(--accent-brass);">
@@ -1177,7 +1177,7 @@
       <button type="button" class="btn-secondary" onclick="executeAction('validate-wiki', 'all', this)">Re-run validator ▶</button>
       <button type="button" class="btn-secondary" title="Copy validator command" aria-label="Copy validator command" data-copy-command="&amp; { Push-Location -LiteralPath 'C:\dev\kb-sync' -ErrorAction Stop; try { node 'modules/wiki/validate-staging-docs.mjs' '--json=./.validation-report.json' '.' } finally { Pop-Location } }" onclick="copyCommand(this.dataset.copyCommand)">📋</button>
       <button type="button" class="btn-secondary" onclick="exportReportJson()">Export Report JSON</button>
-      <button type="button" class="btn-secondary" onclick="clearCache()" style="border-color: rgba(196,80,26,0.55);">Clear Cache</button>
+      <button type="button" class="btn-secondary" onclick="clearCache()" style="border-color: rgba(196,80,26,0.55);">Clear local &amp; server cache</button>
     </div>
     <p style="font-family: var(--font-ui); font-size: 0.8rem; letter-spacing: 0.06em; color: #cbb8a8; text-align: center; margin: 0 0 2rem;">Reload re-reads <code style="font-family: var(--font-ui); color: var(--bone);">.validation-report.json</code>. Re-run validator writes that file.</p>
 
@@ -1472,7 +1472,7 @@
           <button type="button" class="btn-secondary" id="btnGapFilterOpen" onclick="filterTrmGaps('OPEN')">⚠️ Open (<span id="trmGapCountOpen">0</span>)</button>
           <button type="button" class="btn-secondary" id="btnGapFilterTriaged" onclick="filterTrmGaps('TRIAGED')">🔬 Triaged (<span id="trmGapCountTriaged">0</span>)</button>
           <button type="button" class="btn-secondary" id="btnGapFilterResolved" onclick="filterTrmGaps('RESOLVED')">✅ Resolved (<span id="trmGapCountResolved">0</span>)</button>
-          <button type="button" class="panel-action" data-copy-command="node 'C:\dev\scripts\trm-bot-runner.mjs'" onclick="copyCommand(this.dataset.copyCommand)">Run Gap Triage →</button>
+          <button type="button" class="panel-action" title="Copy command: node 'C:\dev\scripts\trm-bot-runner.mjs'" data-copy-command="node 'C:\dev\scripts\trm-bot-runner.mjs'" onclick="copyCommand(this.dataset.copyCommand)">Copy triage command 📋</button>
         </div>
       </div>
       <div style="max-height: 480px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: 3px; margin-top: 8px;">
@@ -1511,7 +1511,7 @@
           <button type="button" class="btn-secondary" id="btnBacklogFilterDeferred" onclick="filterTrmBacklog('DEFERRED')">🚫 Deferred (YAGNI)</button>
           <button type="button" class="btn-secondary" id="btnBacklogFilterCompleted" onclick="filterTrmBacklog('COMPLETED')">✅ Completed</button>
           <button type="button" class="panel-action" onclick="loadTrmBacklog()">Refresh Backlog →</button>
-          <button type="button" class="btn-secondary" style="color: var(--accent-terracotta); border-color: var(--accent-terracotta); font-weight: 600;" onclick="runBatchTriage()">⚡ Batch Triage (25+ Cards)</button>
+          <button type="button" class="btn-secondary" style="color: var(--accent-terracotta); border-color: var(--accent-terracotta); font-weight: 600;" onclick="runBatchTriage()">⚡ Batch Triage</button>
         </div>
       </div>
       <div id="writerSeatBar" style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.85rem;"></div>
@@ -3142,14 +3142,14 @@ flowchart TD
           setTimeout(() => { btnElement.innerHTML = origText; btnElement.disabled = false; }, 3000);
         }
       } else {
-        showToast(`Action failed: ${data.error || 'Server error'}`);
+        showToast(`Action failed (${target}): ${data.error || 'Server error'}`);
         if (btnElement) {
           btnElement.innerHTML = origText;
           btnElement.disabled = false;
         }
       }
     } catch (err) {
-      showToast(`Error: ${err.message}`);
+      showToast(`Error running ${target}: ${err.message}`);
       if (btnElement) {
         btnElement.innerHTML = origText;
         btnElement.disabled = false;
@@ -3751,21 +3751,31 @@ flowchart TD
     loadTrmHistory(targetDate);
   }
 
+  let currentValidationReport = null;
+
   async function loadValidationReport() {
     try {
       const res = await fetch('../../.validation-report.json', { cache: 'no-store' });
       if (res.ok) {
-        const r = await res.json();
+        currentValidationReport = await res.json();
         showToast('Validation report reloaded');
+      } else {
+        showToast(`Could not reload .validation-report.json (${res.status})`);
       }
     } catch (e) {
-      showToast('Validation report re-read');
+      showToast(`Could not reload .validation-report.json: ${e.message}`);
     }
   }
 
-  function exportReportJson() {
+  async function exportReportJson() {
     try {
-      const payload = currentTrmData || {};
+      let payload = currentValidationReport;
+      if (!payload) {
+        const res = await fetch('../../.validation-report.json', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`.validation-report.json unavailable (${res.status})`);
+        payload = await res.json();
+        currentValidationReport = payload;
+      }
       const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(payload, null, 2));
       const downloadAnchor = document.createElement('a');
       downloadAnchor.setAttribute("href", dataStr);
@@ -3775,7 +3785,7 @@ flowchart TD
       downloadAnchor.remove();
       showToast('Validation report JSON exported');
     } catch (e) {
-      showToast('Export failed: ' + e.message);
+      showToast(`Could not export validation report: ${e.message}`);
     }
   }
   window.exportReportJson = exportReportJson;
@@ -3789,9 +3799,9 @@ flowchart TD
       } catch {}
       await loadDailyStatus();
       await fetchCostRoutingMetrics();
-      showToast('Cache cleared & feeds reloaded');
+      showToast('Local and server cache cleared; feeds reloaded');
     } catch (e) {
-      showToast('Cache cleared');
+      showToast(`Could not clear cache: ${e.message}`);
     }
   }
   window.clearCache = clearCache;
@@ -5242,7 +5252,7 @@ flowchart TD
     }
 
     if (trmBacklogError && cachedTrmBacklogCards.length === 0) {
-      tableBody.innerHTML = `<tr><td colspan="6" style="color: var(--accent-terracotta); text-align: center; padding: 1.5rem; font-weight: 500;">⚠️ ${escapeHtml(trmBacklogError)}</td></tr>`;
+      tableBody.innerHTML = `<tr><td colspan="6" style="color: var(--accent-terracotta); text-align: center; padding: 1.5rem; font-weight: 500;">⚠️ ${escapeHtml(trmBacklogError)} <button type="button" class="btn-secondary" style="margin-left:0.6rem; font-size:0.75rem;" onclick="loadTrmBacklog()">Retry</button></td></tr>`;
       return;
     }
 
@@ -5349,7 +5359,7 @@ flowchart TD
             <div style="font-weight:600; color:var(--fg-primary);">${escapeHtml(card.intent || card.title || 'Untitled Card')}</div>
             <div style="font-size:0.75rem; color:var(--fg-muted); margin-top:0.2rem;">${escapeHtml(card.raw_preview || card.summary || '')}</div>
             <div style="display:flex; flex-wrap:wrap; gap:0.35rem; align-items:center; margin-top:0.35rem;">
-              ${card.issue_url ? `<a href="${escapeHtml(card.issue_url)}" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:0.2rem; background:rgba(196,80,26,0.15); color:var(--accent-terracotta); padding:0.12rem 0.4rem; border:1px solid rgba(196,80,26,0.4); text-decoration:none; font-size:0.68rem; font-family:monospace; font-weight:600; border-radius:2px;">Issue #${escapeHtml(card.issue_url.split('/').pop())}${cardDate ? ` (${escapeHtml(cardDate)})` : ''} ↗</a>` : ''}
+              ${card.issue_url ? `<a href="${escapeHtml(card.issue_url)}" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:0.2rem; background:rgba(196,80,26,0.15); color:var(--accent-terracotta); padding:0.12rem 0.4rem; border:1px solid rgba(196,80,26,0.4); text-decoration:none; font-size:0.68rem; font-family:monospace; font-weight:600; border-radius:2px;">Issue #${escapeHtml(card.issue_url.split('/').pop())}${cardDate ? ` (${escapeHtml(cardDate)})` : ''}${card.issue_state === 'CLOSED' ? ' · Closed' : ''} ↗</a>` : ''}
               ${card.pr_branch ? `<span style="display:inline-flex; align-items:center; gap:0.2rem; background:rgba(90,158,111,0.15); color:#5a9e6f; padding:0.12rem 0.4rem; border:1px solid rgba(90,158,111,0.4); font-size:0.68rem; font-family:monospace; font-weight:600; border-radius:2px;">🌿 ${escapeHtml(card.pr_branch)}</span>` : ''}
               ${card.pr_url ? `<a href="${escapeHtml(card.pr_url)}" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:0.2rem; background:rgba(90,158,111,0.15); color:#5a9e6f; padding:0.12rem 0.4rem; border:1px solid rgba(90,158,111,0.4); text-decoration:none; font-size:0.68rem; font-family:monospace; font-weight:600; border-radius:2px;">PR #${escapeHtml(String(card.pr_number || card.pr_url.split('/').pop()))} (${escapeHtml(card.pr_state || 'MERGED')}) ↗</a>` : ''}
               ${card.research_ref ? `<a href="${escapeHtml(card.research_ref)}" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; background:rgba(184,146,42,0.15); color:var(--fg-muted); padding:0.12rem 0.4rem; border:1px solid rgba(184,146,42,0.3); font-size:0.68rem; font-family:monospace; text-decoration:none; border-radius:2px;">RFC Note ↗</a>` : ''}
@@ -5358,7 +5368,7 @@ flowchart TD
             </div>
           </td>
           <td>
-            <select class="btn-secondary" style="font-size:0.7rem; padding:0.15rem 0.35rem;" onchange="updateCardStatus('${escapeHtml(card.id)}', this.value)">
+            <select class="btn-secondary" aria-label="Status for ${escapeHtml(card.id)}" style="font-size:0.7rem; padding:0.15rem 0.35rem;" onchange="updateCardStatus('${escapeHtml(card.id)}', this.value)">
               <option value="STAGED" ${isStaged ? 'selected' : ''}>⏳ Staged</option>
               <option value="RESEARCH" ${isResearch ? 'selected' : ''}>🔬 Research</option>
               <option value="IN_PROGRESS" ${isInProgress ? 'selected' : ''}>🛠️ In Progress</option>
@@ -5399,6 +5409,7 @@ flowchart TD
       loadTrmBacklog();
     } catch (e) {
       console.error('Failed to update priority', e);
+      if (typeof showToast === 'function') showToast(`Could not update priority for ${cardId}: ${e.message}`);
     }
   }
 
@@ -5413,6 +5424,7 @@ flowchart TD
       loadTrmBacklog();
     } catch (e) {
       console.error('Failed to update status', e);
+      if (typeof showToast === 'function') showToast(`Could not update status for ${cardId}: ${e.message}`);
     }
   }
 
@@ -5534,7 +5546,8 @@ flowchart TD
     const body = bodyInput && bodyInput.value !== bodyInput.dataset.generated ? bodyInput.value : undefined;
 
     if (!repo) {
-      alert('Routing Gate: Target repository is required before promotion. Please specify a valid repository (e.g. sorensencc-dotcom/kb-sync).');
+      showToast('Target repository is required before promotion (e.g. sorensencc-dotcom/kb-sync).');
+      document.getElementById('promoteRepoInput')?.focus();
       return;
     }
 
@@ -5557,16 +5570,14 @@ flowchart TD
       const data = await res.json();
       if (res.ok && data.status === 'SUCCESS') {
         closePromoteModal();
-        if (typeof showToast === 'function') {
-          showToast(`Issue created: ${data.issue_url || 'Success'}`);
-        }
+        showToast(`Issue created: ${data.issue_url || 'Success'}`);
         loadTrmBacklog();
       } else {
-        alert(`Promotion request failed: ${data.error || 'Unknown error'}`);
+        showToast(`Promotion failed for ${cardId}: ${data.error || 'Unknown error'}`);
       }
     } catch (e) {
       console.error('Promotion error', e);
-      alert('Promotion request error');
+      showToast(`Promotion request error for ${cardId}: ${e.message}`);
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
@@ -5577,12 +5588,55 @@ flowchart TD
     }
   }
 
-  async function runResearchSpike(cardId) {
-    if (!confirm(`Run autonomous research spike on ${cardId}?`)) return;
-    try {
-      if (typeof showToast === 'function') {
-        showToast(`Running research spike for ${cardId}...`);
+  function confirmTrmAction({ title, body, confirmLabel = 'Confirm' }) {
+    return new Promise((resolveConfirm) => {
+      const modal = document.getElementById('trmConfirmModal');
+      const titleEl = document.getElementById('trmConfirmTitle');
+      const bodyEl = document.getElementById('trmConfirmBody');
+      const okBtn = document.getElementById('trmConfirmOkBtn');
+      const cancelBtn = document.getElementById('trmConfirmCancelBtn');
+      const closeBtn = document.getElementById('trmConfirmCloseBtn');
+      if (!modal || !titleEl || !bodyEl || !okBtn || !cancelBtn) {
+        resolveConfirm(false);
+        return;
       }
+      titleEl.textContent = title;
+      bodyEl.textContent = body;
+      okBtn.textContent = confirmLabel;
+      modal.style.display = 'flex';
+
+      const finish = (result) => {
+        modal.style.display = 'none';
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        closeBtn?.removeEventListener('click', onCancel);
+        modal.removeEventListener('click', onBackdrop);
+        document.removeEventListener('keydown', onKey);
+        resolveConfirm(result);
+      };
+      const onOk = () => finish(true);
+      const onCancel = () => finish(false);
+      const onBackdrop = (e) => { if (e.target === modal) finish(false); };
+      const onKey = (e) => { if (e.key === 'Escape') finish(false); };
+
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+      closeBtn?.addEventListener('click', onCancel);
+      modal.addEventListener('click', onBackdrop);
+      document.addEventListener('keydown', onKey);
+      okBtn.focus();
+    });
+  }
+
+  async function runResearchSpike(cardId) {
+    const confirmed = await confirmTrmAction({
+      title: `Run research spike on ${cardId}?`,
+      body: 'Executes an autonomous research spike for this card and records the resulting RFC.',
+      confirmLabel: 'Run Spike'
+    });
+    if (!confirmed) return;
+    try {
+      showToast(`Running research spike for ${cardId}...`);
       const res = await fetch('/api/reporting/trm-backlog/run-spike', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -5590,25 +5644,26 @@ flowchart TD
       });
       const data = await res.json();
       if (res.ok && data.status === 'SUCCESS') {
-        if (typeof showToast === 'function') {
-          showToast(`Spike completed: ${data.result?.rfcFilename || 'Success'}`);
-        }
+        showToast(`Spike completed: ${data.result?.rfcFilename || 'Success'}`);
         loadTrmBacklog();
       } else {
-        alert(`Spike failed: ${data.error || 'Unknown error'}`);
+        showToast(`Spike failed for ${cardId}: ${data.error || 'Unknown error'}`);
       }
     } catch (e) {
       console.error('Spike error', e);
-      alert('Spike request error: ' + e.message);
+      showToast(`Spike request error for ${cardId}: ${e.message}`);
     }
   }
 
   async function runBatchTriage() {
-    if (!confirm('Run Batch Triage across all pending action cards? This executes autonomous spikes for research cards and promotes/enriches coding cards.')) return;
+    const confirmed = await confirmTrmAction({
+      title: 'Run Batch Triage?',
+      body: 'Runs across all pending action cards: executes autonomous spikes for research cards, promotes/enriches coding cards, and stages PRs.',
+      confirmLabel: 'Run Batch Triage'
+    });
+    if (!confirmed) return;
     try {
-      if (typeof showToast === 'function') {
-        showToast('Running high-throughput batch triage...');
-      }
+      showToast('Running batch triage...');
       const res = await fetch('/api/reporting/trm-backlog/batch-triage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -5617,18 +5672,14 @@ flowchart TD
       const data = await res.json();
       if (res.ok && data.status === 'SUCCESS') {
         const { spikesExecuted, codingPromoted, prStaged, errors } = data.results || {};
-        if (typeof showToast === 'function') {
-          showToast(`Batch Triage complete: ${spikesExecuted} spikes, ${codingPromoted} promoted, ${prStaged} staged for PR`);
-        } else {
-          alert(`Batch Triage complete!\n- Spikes executed: ${spikesExecuted}\n- Coding promoted: ${codingPromoted}\n- PR staged: ${prStaged}\n- Errors: ${errors?.length || 0}`);
-        }
+        showToast(`Batch Triage complete: ${spikesExecuted} spikes, ${codingPromoted} promoted, ${prStaged} staged for PR${errors?.length ? `, ${errors.length} errors` : ''}`);
         loadTrmBacklog();
       } else {
-        alert(`Batch triage failed: ${data.error || 'Unknown error'}`);
+        showToast(`Batch triage failed: ${data.error || 'Unknown error'}`);
       }
     } catch (e) {
       console.error('Batch triage error', e);
-      alert('Batch triage request error: ' + e.message);
+      showToast('Batch triage request error: ' + e.message);
     }
   }
 
@@ -5645,7 +5696,7 @@ flowchart TD
     bar.innerHTML = seats.map(seat => {
       const held = Boolean(seat.holder);
       const tone = held ? 'color:var(--accent-terracotta);border-color:var(--accent-terracotta);font-weight:700;' : '';
-      return `<button type="button" class="btn-secondary" style="font-size:0.72rem; padding:0.2rem 0.5rem; ${tone}" onclick="cycleWriterSeat('${escapeHtml(seat.repo)}')">${escapeHtml(seat.repo)} · ${escapeHtml(seat.holder || 'free')}</button>`;
+      return `<button type="button" class="btn-secondary" title="Click to cycle writer seat for ${escapeHtml(seat.repo)}" aria-label="Writer seat for ${escapeHtml(seat.repo)}: ${escapeHtml(seat.holder || 'free')}. Click to cycle." style="font-size:0.72rem; padding:0.2rem 0.5rem; ${tone}" onclick="cycleWriterSeat('${escapeHtml(seat.repo)}')">${escapeHtml(seat.repo)} · ${escapeHtml(seat.holder || 'free')}</button>`;
     }).join('');
   }
 
@@ -5661,20 +5712,25 @@ flowchart TD
       });
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || 'Could not update the writer seat');
+        showToast(data.error || `Could not update writer seat for ${repo}`);
         return;
       }
       cachedWriterSeats = data.writer_seats || [];
       renderTrmBacklogTable();
     } catch (e) {
-      alert('Writer seat error: ' + e.message);
+      showToast(`Writer seat error for ${repo}: ${e.message}`);
     }
   }
 
   async function approveCard(cardId) {
-    if (!confirm(`Approve ${cardId}? This locks promotion and stages a PR only if the writer seat is free.`)) return;
+    const confirmed = await confirmTrmAction({
+      title: `Approve ${cardId}?`,
+      body: 'Locks promotion for this card and stages a PR only if the repo writer seat is free.',
+      confirmLabel: 'Approve Card'
+    });
+    if (!confirmed) return;
     try {
-      if (typeof showToast === 'function') showToast(`Approving ${cardId}...`);
+      showToast(`Approving ${cardId}...`);
       const res = await fetch('/api/reporting/trm-backlog/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -5682,26 +5738,27 @@ flowchart TD
       });
       const data = await res.json();
       if (!res.ok || data.status !== 'SUCCESS') {
-        alert(data.error || 'Approval refused');
+        showToast(data.error || `Approval refused for ${cardId}`);
         return;
       }
-      if (typeof showToast === 'function') {
-        if (data.blocked_by) showToast(`Locked. ${data.blocked_by} holds the repo, so stage-pr did not run.`);
-        else if (data.staged) showToast(`Approved. Staged ${data.results?.branchName || cardId}.`);
-        else showToast(`Approved and locked. Stage-pr did not finish${data.stage_error ? ': ' + data.stage_error : '.'}`);
-      }
+      if (data.blocked_by) showToast(`Locked. ${data.blocked_by} holds the repo, so stage-pr did not run.`);
+      else if (data.staged) showToast(`Approved. Staged ${data.results?.branchName || cardId}.`);
+      else showToast(`Approved and locked. Stage-pr did not finish${data.stage_error ? ': ' + data.stage_error : '.'}`);
       loadTrmBacklog();
     } catch (e) {
-      alert('Approval error: ' + e.message);
+      showToast(`Approval error for ${cardId}: ${e.message}`);
     }
   }
 
   async function stagePrForCard(cardId) {
-    if (!confirm(`Stage PR branch and test scaffold for ${cardId}?`)) return;
+    const confirmed = await confirmTrmAction({
+      title: `Stage PR for ${cardId}?`,
+      body: 'Creates a PR branch and test scaffold for this card.',
+      confirmLabel: 'Stage PR'
+    });
+    if (!confirmed) return;
     try {
-      if (typeof showToast === 'function') {
-        showToast(`Staging PR contract for ${cardId}...`);
-      }
+      showToast(`Staging PR contract for ${cardId}...`);
       const res = await fetch('/api/reporting/trm-backlog/stage-pr', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -5709,16 +5766,14 @@ flowchart TD
       });
       const data = await res.json();
       if (res.ok && data.status === 'SUCCESS') {
-        if (typeof showToast === 'function') {
-          showToast(`PR staged: ${data.results?.branchName}`);
-        }
+        showToast(`PR staged: ${data.results?.branchName}`);
         loadTrmBacklog();
       } else {
-        alert(`Stage PR failed: ${data.error || 'Unknown error'}`);
+        showToast(`Stage PR failed for ${cardId}: ${data.error || 'Unknown error'}`);
       }
     } catch (e) {
       console.error('Stage PR error', e);
-      alert('Stage PR error: ' + e.message);
+      showToast(`Stage PR error for ${cardId}: ${e.message}`);
     }
   }
 
@@ -5750,12 +5805,27 @@ flowchart TD
   setInterval(loadTrailTelemetry, 60000);
 </script>
 
+<!-- TRM CONFIRMATION MODAL -->
+<div id="trmConfirmModal" role="dialog" aria-modal="true" aria-labelledby="trmConfirmTitle" style="display: none; position: fixed; inset: 0; background: rgba(10,8,6,0.85); backdrop-filter: blur(4px); z-index: 1050; align-items: center; justify-content: center; padding: 1.5rem;">
+  <div style="background: var(--bg-surface); border: 1.5px solid var(--accent-terracotta); max-width: 480px; width: 100%; padding: 1.4rem; box-shadow: var(--card-shadow-hover);">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.5rem;">
+      <h3 id="trmConfirmTitle" style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-size: 1.15rem; color: var(--fg-primary);">Confirm action</h3>
+      <button type="button" id="trmConfirmCloseBtn" class="btn-secondary" style="font-size: 0.8rem; padding: 0.2rem 0.5rem;" aria-label="Close confirmation dialog">✕</button>
+    </div>
+    <p id="trmConfirmBody" style="margin: 0 0 1.2rem; font-size: 0.88rem; line-height: 1.5; color: var(--fg-secondary);"></p>
+    <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+      <button type="button" id="trmConfirmCancelBtn" class="btn-secondary">Cancel</button>
+      <button type="button" id="trmConfirmOkBtn" class="panel-action">Confirm</button>
+    </div>
+  </div>
+</div>
+
 <!-- PROMOTE MODAL OVERLAY -->
 <div id="promoteModal" style="display: none; position: fixed; inset: 0; background: rgba(10,8,6,0.85); backdrop-filter: blur(4px); z-index: 1000; align-items: center; justify-content: center; padding: 1.5rem;">
   <div style="background: var(--bg-surface); border: 1.5px solid var(--accent-terracotta); max-width: 640px; width: 100%; padding: 1.5rem; box-shadow: var(--card-shadow-hover);">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.5rem;">
       <h3 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-size: 1.2rem; color: var(--fg-primary);">Promote Card to GitHub Issue</h3>
-      <button type="button" class="btn-secondary" onclick="closePromoteModal()" style="font-size: 0.8rem; padding: 0.2rem 0.5rem;" aria-label="Close">✕</button>
+      <button type="button" class="btn-secondary" onclick="closePromoteModal()" style="font-size: 0.8rem; padding: 0.2rem 0.5rem;" aria-label="Close Promote modal">✕</button>
     </div>
     
     <input type="hidden" id="promoteCardIdInput" />
