@@ -5542,6 +5542,11 @@ flowchart TD
       bodyInput.dataset.generated = bodyInput.value;
     }
 
+    const errBox = document.getElementById('promoteModalError');
+    if (errBox) {
+      errBox.textContent = '';
+      errBox.style.display = 'none';
+    }
     if (modal) modal.style.display = 'flex';
   }
 
@@ -5559,8 +5564,18 @@ flowchart TD
     // An unedited body is not an operator override. Omit it so the server gates still apply.
     const body = bodyInput && bodyInput.value !== bodyInput.dataset.generated ? bodyInput.value : undefined;
 
+    const errBox = document.getElementById('promoteModalError');
+    const setModalError = (msg) => {
+      if (!errBox) return;
+      errBox.textContent = msg || '';
+      errBox.style.display = msg ? 'block' : 'none';
+    };
+    setModalError('');
+
     if (!repo) {
-      showToast('Target repository is required before promotion (e.g. sorensencc-dotcom/kb-sync).');
+      const msg = 'Target repository is required before promotion (e.g. sorensencc-dotcom/kb-sync).';
+      setModalError(msg);
+      showToast(msg);
       document.getElementById('promoteRepoInput')?.focus();
       return;
     }
@@ -5587,11 +5602,15 @@ flowchart TD
         showToast(`Issue created: ${data.issue_url || 'Success'}`);
         loadTrmBacklog();
       } else {
-        showToast(`Promotion failed for ${cardId}: ${data.error || 'Unknown error'}`);
+        const msg = `Promotion failed for ${cardId}: ${data.error || `HTTP ${res.status}`}`;
+        setModalError(msg);
+        showToast(msg);
       }
     } catch (e) {
       console.error('Promotion error', e);
-      showToast(`Promotion request error for ${cardId}: ${e.message}`);
+      const msg = `Promotion request error for ${cardId}: ${e.message}`;
+      setModalError(msg);
+      showToast(msg);
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
@@ -5884,6 +5903,8 @@ flowchart TD
         <label style="display: block; font-size: 0.75rem; color: var(--fg-muted); text-transform: uppercase; margin-bottom: 0.25rem;">Issue Body (Markdown)</label>
         <textarea id="promoteBodyInput" rows="7" style="width: 100%; background: var(--bg-primary); border: 1px solid var(--border-subtle); color: var(--fg-primary); padding: 0.4rem; font-family: monospace; font-size: 0.8rem;"></textarea>
       </div>
+
+      <div id="promoteModalError" role="alert" style="display: none; padding: 0.5rem 0.65rem; border: 1px solid #c53030; background: rgba(197, 48, 48, 0.08); color: #9b2c2c; font-size: 0.8rem; font-family: monospace;"></div>
 
       <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem;">
         <button type="button" class="btn-secondary" onclick="closePromoteModal()">Cancel</button>

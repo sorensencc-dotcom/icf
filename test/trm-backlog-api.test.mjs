@@ -132,6 +132,19 @@ test('ICF Gateway - defaultPromoteLabelsForRepo tags Factory v2 repos with facto
     assert.deepEqual(defaultPromoteLabelsForRepo('sorensencc-dotcom/rewritelabs.io', cfgPath), ['factory:triage']);
     assert.deepEqual(defaultPromoteLabelsForRepo('sorensencc-dotcom/kb-sync', cfgPath), ['enhancement']);
     assert.equal(isKnownStatus('STAGED_FOR_HUMAN_REVIEW'), true);
+
+    // A healed card supersedes its pre-heal archived rejection receipt, while unhealed cards remain blocked.
+    const inboxDir = join(cfgDir, 'inbox');
+    mkdirSync(join(inboxDir, 'completed', 'outbox'), { recursive: true });
+    writeFileSync(join(inboxDir, 'completed', 'outbox', 'receipt-card-healed-rejected.json'), '{"status":"REJECTED"}');
+    assert.equal(
+      promoteRefusalReason({ cardId: 'card-healed', lockRow: { id: 'card-healed', status: 'HEALED_AND_STAGED' }, inboxDir }),
+      null
+    );
+    assert.equal(
+      promoteRefusalReason({ cardId: 'card-healed', lockRow: { id: 'card-healed', status: 'STAGED_FOR_TRIAGE' }, inboxDir }),
+      'rejection receipt exists'
+    );
   } finally {
     rmSync(cfgDir, { recursive: true, force: true });
   }

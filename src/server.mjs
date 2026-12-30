@@ -1029,10 +1029,11 @@ export function promoteRefusalReason({
     return 'source document body was not fetched';
   }
   const status = String(lockRow?.status || cardData.status || '');
+  const isHealed = status.trim().toUpperCase() === 'HEALED_AND_STAGED';
   const overridable = hasUserProvidedBody && isQuarantinedStatus(status);
   if (isClosedStatus(status) || (isRefusedStatus(status) && !overridable)) return `card status is ${status}`;
   const rejectedId = lockRow?.id || cardId;
-  if (rejectedId && promoteReceiptExists(inboxDir, rejectedId, 'rejected')) return 'rejection receipt exists';
+  if (rejectedId && !isHealed && promoteReceiptExists(inboxDir, rejectedId, 'rejected')) return 'rejection receipt exists';
   const isResearchCard = Boolean(lockRow?.research_ref || cardData.research_ref);
   const rowCompleted = Boolean(lockRow) && (isCompletedStatus(lockRow.status) || Boolean(lockRow.completed_at)) && !isResearchCard;
   if (rowCompleted) return 'card already completed';
