@@ -72,6 +72,36 @@ export function invalidateTrmBacklogCache(inboxBase = null) {
   }
 }
 
+export function loadFactoryV2RoutingConfig(configPath = null) {
+  const candidates = [
+    configPath,
+    process.env.FACTORY_V2_CONFIG_PATH,
+    resolve(TOOLFORGE_SCRIPTS_ROOT, '..', 'config', 'factory-v2.json')
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      if (existsSync(candidate)) {
+        const cfg = JSON.parse(readFileSync(candidate, 'utf8'));
+        const allowedRepos = Array.isArray(cfg.allowedRepos)
+          ? cfg.allowedRepos.map((r) => String(r || '').trim().toLowerCase().split('/').pop()).filter(Boolean)
+          : ['toolforge', 'sigil'];
+        return {
+          allowedRepos,
+          triageLabel: cfg.labels?.triage || 'factory:triage'
+        };
+      }
+    } catch {}
+  }
+  return { allowedRepos: ['toolforge', 'sigil'], triageLabel: 'factory:triage' };
+}
+
+export function defaultPromoteLabelsForRepo(repo, configPath = null) {
+  const short = String(repo || '').trim().toLowerCase().split('/').pop();
+  if (!short) return ['enhancement'];
+  const { allowedRepos, triageLabel } = loadFactoryV2RoutingConfig(configPath);
+  return allowedRepos.includes(short) ? [triageLabel] : ['enhancement'];
+}
+
 // Resolves to null on failure, so the caller keeps that repo's previous PRs.
 function fetchRepoPullRequests(repo) {
   return new Promise((done) => {
@@ -1893,12 +1923,15 @@ export function createGatewayServer(options = {}) {
           const forceRefresh = reqUrl.searchParams?.get('refresh') === '1' || reqUrl.searchParams?.get('nocache') === '1';
           const inboxBase = trmInboxDir();
           const sendBacklog = (cards) => {
+            const factoryCfg = loadFactoryV2RoutingConfig();
             res.writeHead(200);
             res.end(JSON.stringify({
               status: 'SUCCESS',
               count: cards.length,
               cards,
-              writer_seats: displaySeats(readWriterSeats(inboxBase))
+              writer_seats: displaySeats(readWriterSeats(inboxBase)),
+              factory_repos: factoryCfg.allowedRepos,
+              factory_triage_label: factoryCfg.triageLabel
             }));
           };
 
@@ -2276,13 +2309,16 @@ export function createGatewayServer(options = {}) {
           if (!bodyText || bodyText === `Promoted from action card ${cardId}`) {
             bodyText = `### Overview\n${cardData.summary || cardData.intent || ''}\n\n### Card Context\n- Card ID: \`${cardId}\`\n- Target: \`${target}\`\n- Priority: \`${cardData.priority || 'P2'}\`\n\n### PR & Issue Traceability\n- When opening a Pull Request for this issue, include \`Closes #<issue_number>\` in the PR description.\n- Use conventional commit title: \`${commitType}(${target}): ${intent} (closes #<issue_number>)\`\n\n### Requirements\n- [ ] Review implementation requirements\n- [ ] Implement and verify via TDD\n` + buildCardDetailSections(cardData);
           }
-          const labelList = Array.isArray(body.labels) ? body.labels.filter(Boolean) : (body.labels ? String(body.labels).split(',').map(s => s.trim()).filter(Boolean) : ['enhancement']);
+          const explicitLabels = Array.isArray(body.labels)
+            ? body.labels.filter(Boolean)
+            : (body.labels ? String(body.labels).split(',').map(s => s.trim()).filter(Boolean) : []);
+          const labelList = explicitLabels.length > 0 ? explicitLabels : defaultPromoteLabelsForRepo(repo);
 
           let issueUrl = null;
 
           if (isDryRun) {
             res.writeHead(200);
-            res.end(JSON.stringify({ status: 'SUCCESS', dryRun: true, issue_url: null, card: cardData }));
+            res.end(JSON.stringify({ status: 'SUCCESS', dryRun: true, issue_url: null, labels: labelList, card: cardData }));
             return;
           }
 
