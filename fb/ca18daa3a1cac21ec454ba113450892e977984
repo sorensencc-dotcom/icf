@@ -1,0 +1,25 @@
+dashboard/index.html
+  s_cadaf7d6c56298::t_200c8a8f1a0a6a 5046-5047,5082-5083,5527-5538
+src/card-lifecycle.mjs
+  s_cadaf7d6c56298::t_9a43b7f831185e 6
+src/server.mjs
+  s_cadaf7d6c56298::t_ef78a37f41ca8e 75-104,1926,1932-1934,2312-2315,2321
+test/trm-backlog-api.test.mjs
+  s_cadaf7d6c56298::t_c5d4c7c417a80c 4-5,120-122,126-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fbca18daa3a1cac21ec454ba113450892e977984",
+  "prompts": {},
+  "sessions": {
+    "s_cadaf7d6c56298": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3926cafe-79f7-4187-9d36-bf0b55399547",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
