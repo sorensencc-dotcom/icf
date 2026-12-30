@@ -5043,6 +5043,8 @@ flowchart TD
 
   let cachedTrmBacklogCards = [];
   let cachedWriterSeats = [];
+  let cachedFactoryRepos = ['toolforge', 'sigil'];
+  let cachedFactoryTriageLabel = 'factory:triage';
   let currentTrmBacklogFilter = 'OPEN';
   let trmBacklogLoaded = false;
   let trmBacklogError = null;
@@ -5077,6 +5079,8 @@ flowchart TD
         const data = await res.json();
         cachedTrmBacklogCards = data.cards || [];
         cachedWriterSeats = Array.isArray(data.writer_seats) ? data.writer_seats : cachedWriterSeats;
+        if (Array.isArray(data.factory_repos)) cachedFactoryRepos = data.factory_repos;
+        if (data.factory_triage_label) cachedFactoryTriageLabel = data.factory_triage_label;
         trmBacklogLoaded = true;
         trmBacklogError = null;
 
@@ -5520,8 +5524,18 @@ flowchart TD
     const target = card.target || card.domain || 'core';
     const intent = card.intent || card.title || card.id;
     if (titleInput) titleInput.value = `${prefix}(${target}): ${intent}`;
-    if (repoInput) repoInput.value = resolveRepoForCard(card);
-    if (labelsInput) labelsInput.value = (card.tags && card.tags.length) ? card.tags.join(', ') : 'enhancement';
+    const resolvedRepo = resolveRepoForCard(card);
+    if (repoInput) repoInput.value = resolvedRepo;
+    const shortRepo = String(resolvedRepo || '').trim().toLowerCase().split('/').pop();
+    const isFactoryRepo = cachedFactoryRepos.includes(shortRepo);
+    const defaultLabels = [];
+    if (card.tags && card.tags.length) defaultLabels.push(...card.tags);
+    if (isFactoryRepo && !defaultLabels.some(l => String(l).startsWith('factory:'))) {
+      defaultLabels.unshift(cachedFactoryTriageLabel || 'factory:triage');
+    } else if (defaultLabels.length === 0) {
+      defaultLabels.push('enhancement');
+    }
+    if (labelsInput) labelsInput.value = defaultLabels.join(', ');
     if (bodyInput) {
       bodyInput.value = `### Overview\n${card.summary || card.intent || ''}\n\n### Card Context\n- Card ID: \`${card.id}\`\n- Target: \`${card.target || card.domain || 'toolforge'}\`\n- Priority: \`${card.priority || 'P2'}\`\n\n### PR & Issue Traceability\n- When opening a Pull Request for this issue, include \`Closes #<issue_number>\` in the PR description.\n- Use conventional commit title: \`${commitTypeForCard(card)}(${card.target || 'core'}): ${card.intent || card.id} (closes #<issue_number>)\`\n\n### Requirements\n- [ ] Review implementation requirements\n- [ ] Implement and verify via TDD\n` + buildCardDetailSections(card);
       // Lets submit tell an edited body from this generated one.

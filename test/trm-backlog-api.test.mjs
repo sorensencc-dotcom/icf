@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import { createGatewayServer, prReferencesCard, resolveTargetRepo, promoteRefusalReason, cardBodyFetchFailed, findCompletedAliasId } from '../src/server.mjs';
+import { createGatewayServer, defaultPromoteLabelsForRepo, prReferencesCard, resolveTargetRepo, promoteRefusalReason, cardBodyFetchFailed, findCompletedAliasId } from '../src/server.mjs';
+import { isKnownStatus } from '../src/card-lifecycle.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -116,8 +117,24 @@ test('ICF Gateway - TRM backlog writes reject unsafe origins, hosts, and content
     });
     assert.equal(allowed.status, 200);
     assert.equal(allowed.headers.get('access-control-allow-origin'), null);
-    assert.equal((await allowed.json()).status, 'SUCCESS');
+    const allowedBody = await allowed.json();
+    assert.equal(allowedBody.status, 'SUCCESS');
+    assert.deepEqual(allowedBody.labels, ['factory:triage']);
   });
+});
+
+test('ICF Gateway - defaultPromoteLabelsForRepo tags Factory v2 repos with factory:triage and recognizes STAGED_FOR_HUMAN_REVIEW', () => {
+  const cfgDir = mkdtempSync(join(tmpdir(), 'icf-fv2-cfg-'));
+  try {
+    const cfgPath = join(cfgDir, 'factory-v2.json');
+    writeFileSync(cfgPath, JSON.stringify({ allowedRepos: ['toolforge', 'sigil', 'rewritelabs.io'], labels: { triage: 'factory:triage' } }));
+    assert.deepEqual(defaultPromoteLabelsForRepo('sorensencc-dotcom/toolforge', cfgPath), ['factory:triage']);
+    assert.deepEqual(defaultPromoteLabelsForRepo('sorensencc-dotcom/rewritelabs.io', cfgPath), ['factory:triage']);
+    assert.deepEqual(defaultPromoteLabelsForRepo('sorensencc-dotcom/kb-sync', cfgPath), ['enhancement']);
+    assert.equal(isKnownStatus('STAGED_FOR_HUMAN_REVIEW'), true);
+  } finally {
+    rmSync(cfgDir, { recursive: true, force: true });
+  }
 });
 
 async function withPromoteInbox(rows, receiptIds, fn) {
