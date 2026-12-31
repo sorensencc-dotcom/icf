@@ -476,7 +476,7 @@ test('ICF Gateway - backlog card prioritizes terminal completed receipt over ear
 test('ICF Gateway - approve locks a card, emits action.promoted, and does not stage while a writer holds the repo', async () => {
   await withPromoteInbox([
     { id: 'card-research', status: 'STAGED', category: 'RESEARCH', target: 'toolforge' },
-    { id: 'card-approve', status: 'STAGED', category: 'IMPLEMENT', target: 'sigil', intent: 'countersign' },
+    { id: 'card-approve', status: 'STAGED', category: 'IMPLEMENT', target: 'sigil', intent: 'countersign', body: '## Context\nCountersign test\n\n## Acceptance Criteria\n- Verify approval' },
     { id: 'card-held', status: 'STAGED', category: 'IMPLEMENT', target: 'rewrite-mcp', intent: 'held repo' }
   ], [], async ({ baseUrl, readRows }) => {
     const research = await fetch(`${baseUrl}/api/reporting/trm-backlog/approve`, {

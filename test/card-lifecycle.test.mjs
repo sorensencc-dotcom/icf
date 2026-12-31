@@ -56,7 +56,7 @@ test('a LAN client cannot write by claiming a loopback Host', async (t) => {
 
 test('a caller dry run of approve or run-spike leaves the ledger byte-identical', async () => {
   await withServer([
-    { id: 'card-dry-approve', status: 'STAGED', category: 'IMPLEMENT', target: 'sigil', intent: 'dry' },
+    { id: 'card-dry-approve', status: 'STAGED', category: 'IMPLEMENT', target: 'sigil', intent: 'dry', body: '## Context\nDry-run approval test\n\n## Acceptance Criteria\n- Verify dry-run approval' },
     { id: 'card-dry-spike', status: 'STAGED', category: 'RESEARCH', target: 'kb-sync', intent: 'dry' }
   ], async ({ post, readLedger }) => {
     const before = readLedger();

@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { readToolforgeInventory, createToolforgeInvocationConsumer, TOOLFORGE_PILOTS, toolforgeHttpFailure } from './toolforge-inventory.mjs';
-import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, unlinkSync, watch, renameSync, promises as fsPromises } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, unlinkSync, watch, renameSync, mkdirSync, promises as fsPromises } from 'node:fs';
 import { join, resolve, extname, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import cp from 'node:child_process';
@@ -1481,7 +1481,7 @@ export function createGatewayServer(options = {}) {
         'validate-wiki': () => ['node', [resolve(TOOLFORGE_ROOT, 'modules/wiki/validate-staging-docs.mjs')]],
         'autoheal-wiki': (subtype) => {
           if (subtype === 'frontmatter') {
-            return ['node', [resolve(TOOLFORGE_ROOT, 'kb-sync/scripts/fix-wiki-frontmatter.mjs'), 'wiki', '--allow-dirty']];
+            return ['node', [resolve(TOOLFORGE_ROOT, 'modules/wiki/validate-staging-docs.mjs'), '--autoheal', 'wiki']];
           }
           if (subtype === 'hygiene') {
             return ['node', [resolve(TOOLFORGE_ROOT, 'modules/wiki/validate-staging-docs.mjs'), '--fix', 'wiki']];
@@ -2849,6 +2849,68 @@ export function createGatewayServer(options = {}) {
   return server;
 }
 
+function writeIcfEndpointFile(endpointPath, { pid, host, port }) {
+  const clientHost = (host === '0.0.0.0' || host === '::') ? '127.0.0.1' : host;
+  const baseUrl = `http://${clientHost}:${port}`;
+  const payload = {
+    pid,
+    host: clientHost,
+    port,
+    baseUrl,
+    dashboardUrl: `${baseUrl}/dashboard`,
+    trmBacklogUrl: `${baseUrl}/api/reporting/trm-backlog?refresh=1`,
+    startedAt: new Date().toISOString(),
+  };
+  const dir = resolve(endpointPath, '..');
+  mkdirSync(dir, { recursive: true });
+  const tmpPath = `${endpointPath}.${pid}.tmp`;
+  writeFileSync(tmpPath, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+  renameSync(tmpPath, endpointPath);
+  return payload;
+}
+
+function removeIcfEndpointIfOwned(endpointPath, pid = process.pid) {
+  try {
+    if (!existsSync(endpointPath)) return;
+    const raw = JSON.parse(readFileSync(endpointPath, 'utf8'));
+    if (raw?.pid === pid) unlinkSync(endpointPath);
+  } catch {}
+}
+
+export function listenIcfWithDynamicPort(
+  server,
+  {
+    requestedPort = PORT,
+    host = HOST,
+    strictPort = process.env.ICF_STRICT_PORT === '1',
+    endpointPath = process.env.ICF_ENDPOINT_FILE || resolve('C:\\dev\\_status-feed', 'icf-dashboard-endpoint.json'),
+  } = {},
+) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    let fellBackToEphemeral = false;
+    const onListening = () => {
+      server.off('error', onError);
+      const addr = server.address();
+      const boundPort = typeof addr === 'object' && addr ? addr.port : requestedPort;
+      const endpoint = writeIcfEndpointFile(endpointPath, { pid: process.pid, host, port: boundPort });
+      resolvePromise({ port: boundPort, endpoint, fellBackToEphemeral });
+    };
+    const onError = (err) => {
+      if (err?.code === 'EADDRINUSE' && !strictPort && !fellBackToEphemeral && requestedPort !== 0) {
+        fellBackToEphemeral = true;
+        console.warn(`[ICF Gateway Server] Port ${requestedPort} in use; falling back to dynamic ephemeral port.`);
+        server.listen(0, host);
+        return;
+      }
+      server.off('listening', onListening);
+      rejectPromise(err);
+    };
+    server.on('error', onError);
+    server.once('listening', onListening);
+    server.listen(requestedPort, host);
+  });
+}
+
 // Direct execution entrypoint
 const isDirectEntry = process.argv[1] && (
   resolve(process.argv[1]).toLowerCase() === resolve(fileURLToPath(import.meta.url)).toLowerCase() ||
@@ -2856,11 +2918,16 @@ const isDirectEntry = process.argv[1] && (
 );
 
 if (isDirectEntry) {
+  const endpointPath = process.env.ICF_ENDPOINT_FILE || resolve('C:\\dev\\_status-feed', 'icf-dashboard-endpoint.json');
   const server = createGatewayServer();
-  server.listen(PORT, HOST, () => {
-    console.log(`[ICF Gateway Server] Running at http://${HOST}:${PORT}`);
-    console.log(`[ICF Gateway Server] Dashboard: http://${HOST}:${PORT}/dashboard`);
-    console.log(`[ICF Gateway Server] API Endpoint: http://${HOST}:${PORT}/api/reporting/weekly-retro`);
-    console.log(`[ICF Gateway Server] Ironbots Reporting: http://${HOST}:${PORT}/api/reporting/ironbots`);
-  });
+  const { port, endpoint } = await listenIcfWithDynamicPort(server, { requestedPort: PORT, host: HOST, endpointPath });
+  console.log(`[ICF Gateway Server] Running at http://${HOST}:${port} (endpoint: ${endpoint.baseUrl})`);
+  console.log(`[ICF Gateway Server] Dashboard: ${endpoint.dashboardUrl}`);
+  console.log(`[ICF Gateway Server] API Endpoint: ${endpoint.baseUrl}/api/reporting/weekly-retro`);
+  console.log(`[ICF Gateway Server] Ironbots Reporting: ${endpoint.baseUrl}/api/reporting/ironbots`);
+
+  const cleanup = () => removeIcfEndpointIfOwned(endpointPath, process.pid);
+  process.once('exit', cleanup);
+  process.once('SIGINT', () => { cleanup(); process.exit(0); });
+  process.once('SIGTERM', () => { cleanup(); process.exit(0); });
 }
