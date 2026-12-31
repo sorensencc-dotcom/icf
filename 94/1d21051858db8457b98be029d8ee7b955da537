@@ -1,0 +1,19 @@
+src/card-lifecycle.mjs
+  s_c23a04915564cd::t_e0ecf0d6839a84 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "941d21051858db8457b98be029d8ee7b955da537",
+  "prompts": {},
+  "sessions": {
+    "s_c23a04915564cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "411705dc-81b5-499e-8e34-14c3276290a8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
