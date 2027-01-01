@@ -2,6 +2,12 @@
 .ijfw/
 .kb_cache/
 .serena/
+.claude/
+.cursor/
+.gemini/
+.grok/
+.trail/
+dashboard/trm_history/
 reporting/data/*.sqlite
 reporting/data/*.sqlite-*
 reporting/data/*.db
