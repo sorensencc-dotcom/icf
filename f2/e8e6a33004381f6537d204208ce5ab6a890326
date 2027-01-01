@@ -1,0 +1,36 @@
+.github/test-gateway.ps1
+  h_5c172e9b435f5a 3-14,19,21-30
+.github/workflows/test.yml
+  h_5c172e9b435f5a 24-25,27,30-31
+.gitignore
+  h_5c172e9b435f5a 5-10
+package.json
+  h_5c172e9b435f5a 14,16
+test/fixtures/toolforge/kb-sync/modules/trm/gap-triage-engine.mjs
+  h_5c172e9b435f5a 1-10
+test/fixtures/toolforge/kb-sync/scripts/schedule-task-wrapper-TRM-Drive-Sync.ps1
+  h_5c172e9b435f5a 1
+test/fixtures/toolforge/modules/telemetry/git-activity.mjs
+  h_5c172e9b435f5a 1-7
+test/fixtures/toolforge/modules/telemetry/meridian-telemetry.mjs
+  h_5c172e9b435f5a 1-46
+test/fixtures/toolforge/modules/wiki/validate-staging-docs.mjs
+  h_5c172e9b435f5a 1
+test/fixtures/toolforge/scripts/storage-pruner.mjs
+  h_5c172e9b435f5a 1
+test/fixtures/toolforge/scripts/trm-batch-triage.mjs
+  h_5c172e9b435f5a 1-8
+test/fixtures/toolforge/scripts/trm-stage-pr.mjs
+  h_5c172e9b435f5a 1-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f2e8e6a33004381f6537d204208ce5ab6a890326",
+  "prompts": {},
+  "humans": {
+    "h_5c172e9b435f5a": {
+      "author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
