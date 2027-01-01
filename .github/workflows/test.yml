@@ -21,12 +21,14 @@ jobs:
       matrix:
         include:
           - suite: reporting
-            command: npm run test --workspace=reporting
+            os: ubuntu-latest
+            command: npm run check && npm run test --workspace=reporting
           - suite: gateway
+            os: windows-latest
             command: ./.github/test-gateway.ps1
     name: ${{ matrix.suite }}
-    # The gateway and its tests use Windows paths and pwsh.
-    runs-on: windows-latest
+    # The gateway and its tests use Windows paths and pwsh; reporting is OS-independent.
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
