@@ -1,0 +1,24 @@
+dashboard/index.html
+  h_5c172e9b435f5a 10,2325-2328
+dashboard/scripts/core.js
+  h_5c172e9b435f5a 1-756
+dashboard/scripts/skills-and-reporting.js
+  h_5c172e9b435f5a 1-322
+dashboard/scripts/telemetry.js
+  h_5c172e9b435f5a 1-425
+dashboard/scripts/trm-backlog.js
+  h_5c172e9b435f5a 1-496
+dashboard/styles/main.css
+  h_5c172e9b435f5a 1-754
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2a02e833985d65dfa5383e8ce7b843c276c38884",
+  "prompts": {},
+  "humans": {
+    "h_5c172e9b435f5a": {
+      "author": "Chris Sorensen <sorensencc@gmail.com>"
+    }
+  }
+}
