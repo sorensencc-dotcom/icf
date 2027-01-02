@@ -1,5 +1,6 @@
 import cp from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync, promises as fsPromises } from 'node:fs';
+import { replaceFileSync } from '../replace-file.mjs';
+import { existsSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync, promises as fsPromises } from 'node:fs';
 import os from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -173,7 +174,9 @@ export async function buildTrmBacklogCards(inboxBase = trmInboxDir()) {
   const cardsMap = new Map();
 
   if (existsSync(ledgerPath)) {
-    const raw = await fsPromises.readFile(ledgerPath, 'utf8');
+    // Read the ledger synchronously. An async read keeps a handle open across event-loop turns, and on
+    // Windows a write in this process that replaces ledger.jsonl (rename) fails with EPERM while it is open.
+    const raw = readFileSync(ledgerPath, 'utf8');
     let start = 0;
     let end = 0;
     while ((end = raw.indexOf('\n', start)) !== -1) {
@@ -683,7 +686,7 @@ export async function handleTrmBacklogRoutes(req, res, pathname, reqUrl, { optio
           if (!updatedCard) return;
           const tmpPath = `${ledgerPath}.${process.pid}.${Date.now()}.tmp`;
           writeFileSync(tmpPath, updatedLines.join('\n') + '\n', 'utf8');
-          renameSync(tmpPath, ledgerPath);
+          replaceFileSync(tmpPath, ledgerPath);
         });
         invalidateTrmBacklogCache();
         await refreshTrmLedgerMarkdown();
@@ -772,7 +775,7 @@ export async function handleTrmBacklogRoutes(req, res, pathname, reqUrl, { optio
         });
         const tmpPath = `${ledgerPath}.${process.pid}.${Date.now()}.tmp`;
         writeFileSync(tmpPath, updatedLines.join('\n') + '\n', 'utf8');
-        renameSync(tmpPath, ledgerPath);
+        replaceFileSync(tmpPath, ledgerPath);
         return { card: foundCard, decision: nextDecision, patch: nextPatch, updatedCard: patchedCard };
       });
 
@@ -814,7 +817,7 @@ export async function handleTrmBacklogRoutes(req, res, pathname, reqUrl, { optio
               });
               const tmpPath = `${ledgerPath}.${process.pid}.${Date.now()}.tmp`;
               writeFileSync(tmpPath, rolledBack.join('\n') + '\n', 'utf8');
-              renameSync(tmpPath, ledgerPath);
+              replaceFileSync(tmpPath, ledgerPath);
             });
             invalidateTrmBacklogCache();
           }
@@ -871,7 +874,7 @@ export async function handleTrmBacklogRoutes(req, res, pathname, reqUrl, { optio
       const writeLedgerAtomic = (lines) => {
         const tmpPath = `${lockLedgerPath}.${process.pid}.${Date.now()}.tmp`;
         writeFileSync(tmpPath, lines.join('\n') + '\n', 'utf8');
-        renameSync(tmpPath, lockLedgerPath);
+        replaceFileSync(tmpPath, lockLedgerPath);
       };
 
       // A caller or server dry run is a simulation: it must never write the ledger.
@@ -1169,7 +1172,7 @@ export async function handleTrmBacklogRoutes(req, res, pathname, reqUrl, { optio
         });
         const tmpPath = `${lockLedgerPath}.${process.pid}.${Date.now()}.tmp`;
         writeFileSync(tmpPath, rows.join('\n') + '\n', 'utf8');
-        renameSync(tmpPath, lockLedgerPath);
+        replaceFileSync(tmpPath, lockLedgerPath);
       };
 
       // Load the engine before reserving, so a failed import cannot leave the card reserved.

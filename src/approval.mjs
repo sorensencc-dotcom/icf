@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { replaceFileSync } from './replace-file.mjs';
 import { resolve } from 'node:path';
 import { directiveOf } from './priority-index.mjs';
 import { withDiskLockSync } from './disk-lock.mjs';
@@ -60,7 +61,7 @@ export function writeWriterSeat(inboxDir, repo, holder) {
     if (nextHolder) seats.push({ repo: key, holder: nextHolder });
     const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
     writeFileSync(tmp, JSON.stringify({ seats }, null, 2) + '\n', 'utf8');
-    renameSync(tmp, path);
+    replaceFileSync(tmp, path);
     return displaySeats(seats);
   });
 }
