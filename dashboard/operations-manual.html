@@ -2,7 +2,7 @@
 <html lang="en" data-theme="parchment">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Iron Command Forge · Operations Manual</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com">
@@ -55,6 +55,29 @@
       line-height: 1.6;
       padding: 2.5rem 1.5rem;
       transition: background-color 0.2s ease, color 0.2s ease;
+      overflow-x: clip;
+    }
+
+    @media (max-width: 768px) {
+      body {
+        padding: max(1rem, env(safe-area-inset-top)) max(0.85rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(0.85rem, env(safe-area-inset-left));
+      }
+      .doc-title h1 {
+        font-size: 1.75rem;
+      }
+      .doc-title p {
+        font-size: 0.9rem;
+      }
+      .header-actions {
+        flex-wrap: wrap;
+        width: 100%;
+      }
+      table {
+        display: block;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        max-width: 100%;
+      }
     }
 
     .wrapper {

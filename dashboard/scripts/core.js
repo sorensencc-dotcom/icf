@@ -99,6 +99,9 @@
       targetBtn.classList.add('active');
       const tag = targetBtn.querySelector('.tag');
       if (tag) tag.className = 'tag high';
+      if (typeof targetBtn.scrollIntoView === 'function') {
+        targetBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
     }
 
     if (tabId === 'tab-trm') {
@@ -724,6 +727,8 @@
     const btnP = document.getElementById('btnParchment');
     const btnF = document.getElementById('btnForge');
     const isParchment = (theme === 'parchment');
+    const metaTheme = document.getElementById('metaThemeColor');
+    if (metaTheme) metaTheme.setAttribute('content', isParchment ? '#f2ece2' : '#0d0a08');
 
     if (btnP) {
       btnP.classList.toggle('active', isParchment);
@@ -753,4 +758,55 @@
     try { return localStorage.getItem('icf-theme'); } catch(e) { return null; }
   })() || 'parchment';
   applyTheme(savedTheme);
+
+  // Collapsible sections for TRM Cognitive tab (auto-collapsed on mobile except Action Backlog)
+  function initTrmCollapsibleSections() {
+    const trmTab = document.getElementById('tab-trm');
+    if (!trmTab) return;
+    const isMobile = window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+    const panels = trmTab.querySelectorAll(':scope > .panel');
+
+    panels.forEach((panel) => {
+      if (panel.dataset.collapsibleReady === '1') return;
+      const label = panel.querySelector(':scope > .section-label');
+      const header = panel.querySelector(':scope > .panel-header');
+      if (!label || !header) return;
+
+      const body = document.createElement('div');
+      body.className = 'panel-body';
+      while (header.nextSibling) {
+        body.appendChild(header.nextSibling);
+      }
+      panel.appendChild(body);
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'panel-collapse-btn';
+
+      const setCollapsed = (collapsed) => {
+        panel.classList.toggle('is-collapsed', collapsed);
+        toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        toggleBtn.textContent = collapsed ? 'SHOW ▸' : 'HIDE ▾';
+      };
+
+      const startCollapsed = isMobile && panel.id !== 'trmActionBacklogPanel';
+      setCollapsed(startCollapsed);
+
+      const onToggle = (e) => {
+        e.stopPropagation();
+        setCollapsed(!panel.classList.contains('is-collapsed'));
+      };
+      toggleBtn.addEventListener('click', onToggle);
+      label.classList.add('is-collapsible-trigger');
+      label.addEventListener('click', () => setCollapsed(!panel.classList.contains('is-collapsed')));
+      label.appendChild(toggleBtn);
+      panel.dataset.collapsibleReady = '1';
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initTrmCollapsibleSections);
+  } else {
+    initTrmCollapsibleSections();
+  }
 

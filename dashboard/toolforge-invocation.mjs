@@ -129,13 +129,13 @@ export function mountToolforgeInvocation({ inventory, rootElement, copyCommand, 
     return node;
   };
   const style = element('style', `
-    .toolforge-dialog { width:min(38rem,calc(100% - 2rem)); max-height:calc(100% - 2rem); margin:auto; padding:1.25rem; border:2px solid var(--bone); border-radius:4px; background:var(--forge); color:var(--bone); font-family:var(--font-ui,'Barlow Condensed',sans-serif); overflow:auto; }
+    .toolforge-dialog { width:min(38rem,calc(100% - 1.5rem)); max-height:calc(100dvh - 1.5rem); margin:auto; padding:1.25rem; border:2px solid var(--bone); border-radius:4px; background:var(--forge); color:var(--bone); font-family:var(--font-ui,'Barlow Condensed',sans-serif); overflow:auto; }
     .toolforge-dialog::backdrop { background:rgba(0,0,0,.55); }
     .toolforge-dialog h2 { font-family:var(--font-display,'Playfair Display',serif); font-size:1.3rem; margin:0 0 1rem; overflow-wrap:anywhere; }
     .toolforge-dialog label { display:block; margin:.75rem 0; }
-    .toolforge-dialog input:not([type=checkbox]), .toolforge-dialog textarea { display:block; width:100%; min-width:0; padding:.5rem; margin-top:.3rem; border:1px solid var(--ash); border-radius:2px; background:var(--black); color:var(--bone); font:inherit; }
+    .toolforge-dialog input:not([type=checkbox]), .toolforge-dialog textarea { display:block; width:100%; min-width:0; padding:.5rem; margin-top:.3rem; border:1px solid var(--ash); border-radius:2px; background:var(--black); color:var(--bone); font:inherit; font-size:16px; }
     .toolforge-dialog textarea { min-height:6rem; resize:vertical; font-family:monospace; }
-    .toolforge-dialog button { padding:.45rem .7rem; border:1px solid var(--ash); border-radius:2px; background:var(--iron); color:var(--bone); cursor:pointer; font:inherit; }
+    .toolforge-dialog button { padding:.45rem .7rem; min-height:36px; border:1px solid var(--ash); border-radius:2px; background:var(--iron); color:var(--bone); cursor:pointer; font:inherit; touch-action:manipulation; }
     .toolforge-dialog button:disabled { opacity:.55; cursor:default; }
     .toolforge-dialog :focus-visible { outline:3px solid var(--bone); outline-offset:3px; }
     .toolforge-dialog [aria-selected=true] { border-bottom:3px solid var(--sage); }

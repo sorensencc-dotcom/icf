@@ -2,7 +2,13 @@
 <html lang="en" data-theme="parchment">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ICF">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232c2420'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-family='Georgia,serif' font-weight='800' font-size='28' fill='%23c4501a'%3EICF%3C/text%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='36' fill='%232c2420'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-family='Georgia,serif' font-weight='800' font-size='72' fill='%23c4501a'%3EICF%3C/text%3E%3C/svg%3E">
+  <meta name="theme-color" id="metaThemeColor" content="#f2ece2">
   <title>Iron Command Forge · Operations & Knowledge Graph</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com">
@@ -357,7 +363,7 @@
         <button type="button" class="panel-action" onclick="loadDailyStatus()">Refresh →</button>
       </div>
       <p style="font-size: 0.85rem; color: var(--ash); margin-bottom: 1.25rem;">Registered capability surfaces and live telemetry across Antigravity, Claude Code, and Repo-level MCP servers.</p>
-      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 1.25rem;" id="mcpGridContainer">
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 1.25rem;" id="mcpGridContainer">
         <!-- MCP cards rendered dynamically or statically as baseline -->
       </div>
     </div>
@@ -371,7 +377,7 @@
       <button type="button" onclick="setKbFilter('all')" id="kbf-all" class="panel" style="position: relative; text-align: left; cursor: pointer; border: 1px solid rgba(196,80,26,0.45); padding: 1.25rem 1.4rem;">
         <div style="position: absolute; top: 0; left: 0; width: 3px; height: 100%; background: var(--ash);"></div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-          <span style="font-family: var(--font-ui); font-size: 0.65rem; letter-spacing: 0.25em; text-transform: uppercase; color: #cbb8a8; font-weight: 700;">Scanned Notes</span>
+          <span style="font-family: var(--font-ui); font-size: 0.65rem; letter-spacing: 0.25em; text-transform: uppercase; color: var(--fg-secondary); font-weight: 700;">Scanned Notes</span>
           <span class="tag date">VAULT</span>
         </div>
         <div style="font-family: var(--font-display); font-size: 2.2rem; font-weight: 700; color: var(--white); margin-bottom: 0.25rem;" id="metricScannedNotes">1186</div>
@@ -381,7 +387,7 @@
       <button type="button" onclick="setKbFilter('errors')" id="kbf-errors" class="panel" style="position: relative; text-align: left; cursor: pointer; border: 1px solid rgba(154,144,136,0.15); padding: 1.25rem 1.4rem;">
         <div style="position: absolute; top: 0; left: 0; width: 3px; height: 100%; background: var(--brass);"></div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-          <span style="font-family: var(--font-ui); font-size: 0.65rem; letter-spacing: 0.25em; text-transform: uppercase; color: #cbb8a8; font-weight: 700;">Blocking Errors</span>
+          <span style="font-family: var(--font-ui); font-size: 0.65rem; letter-spacing: 0.25em; text-transform: uppercase; color: var(--fg-secondary); font-weight: 700;">Blocking Errors</span>
           <span class="tag date">GATE</span>
         </div>
         <div style="font-family: var(--font-display); font-size: 2.2rem; font-weight: 700; color: var(--brass); margin-bottom: 0.25rem;" id="metricBlockingErrors">0</div>
@@ -391,7 +397,7 @@
       <button type="button" onclick="setKbFilter('frontiers')" id="kbf-frontiers" class="panel" style="position: relative; text-align: left; cursor: pointer; border: 1px solid rgba(154,144,136,0.15); padding: 1.25rem 1.4rem;">
         <div style="position: absolute; top: 0; left: 0; width: 3px; height: 100%; background: var(--rust);"></div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-          <span style="font-family: var(--font-ui); font-size: 0.65rem; letter-spacing: 0.25em; text-transform: uppercase; color: #cbb8a8; font-weight: 700;">Graph Frontiers</span>
+          <span style="font-family: var(--font-ui); font-size: 0.65rem; letter-spacing: 0.25em; text-transform: uppercase; color: var(--fg-secondary); font-weight: 700;">Graph Frontiers</span>
           <span class="tag date">EXPANSION</span>
         </div>
         <div style="font-family: var(--font-display); font-size: 2.2rem; font-weight: 700; color: var(--rust); margin-bottom: 0.25rem;" id="metricFrontiers">8</div>
@@ -401,7 +407,7 @@
       <button type="button" onclick="setKbFilter('structural')" id="kbf-structural" class="panel" style="position: relative; text-align: left; cursor: pointer; border: 1px solid rgba(154,144,136,0.15); padding: 1.25rem 1.4rem;">
         <div style="position: absolute; top: 0; left: 0; width: 3px; height: 100%; background: var(--brass);"></div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-          <span style="font-family: var(--font-ui); font-size: 0.65rem; letter-spacing: 0.25em; text-transform: uppercase; color: #cbb8a8; font-weight: 700;">Structural Issues</span>
+          <span style="font-family: var(--font-ui); font-size: 0.65rem; letter-spacing: 0.25em; text-transform: uppercase; color: var(--fg-secondary); font-weight: 700;">Structural Issues</span>
           <span class="tag date">PARSER</span>
         </div>
         <div style="font-family: var(--font-display); font-size: 2.2rem; font-weight: 700; color: var(--brass); margin-bottom: 0.25rem;" id="metricStructural">27</div>
@@ -411,7 +417,7 @@
       <button type="button" onclick="setKbFilter('hygiene')" id="kbf-hygiene" class="panel" style="position: relative; text-align: left; cursor: pointer; border: 1px solid rgba(154,144,136,0.15); padding: 1.25rem 1.4rem;">
         <div style="position: absolute; top: 0; left: 0; width: 3px; height: 100%; background: var(--ash);"></div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-          <span style="font-family: var(--font-ui); font-size: 0.65rem; letter-spacing: 0.25em; text-transform: uppercase; color: #cbb8a8; font-weight: 700;">Style Hygiene</span>
+          <span style="font-family: var(--font-ui); font-size: 0.65rem; letter-spacing: 0.25em; text-transform: uppercase; color: var(--fg-secondary); font-weight: 700;">Style Hygiene</span>
           <span class="tag date">AUTO-FIX</span>
         </div>
         <div style="font-family: var(--font-display); font-size: 2.2rem; font-weight: 700; color: var(--ash); margin-bottom: 0.25rem;" id="metricHygiene">23</div>
@@ -437,7 +443,7 @@
     </div>
     <div class="gradient-rule"></div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin: 1.5rem 0 3.5rem;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 1.5rem; margin: 1.5rem 0 3.5rem;">
       <div class="breakdown-card" style="border-left: 4px solid var(--rust);">
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <div style="font-family: var(--font-display); font-size: 1.2rem; font-weight: 700; color: var(--bone);">Graph Frontiers (Emerging Links)</div>
@@ -723,7 +729,7 @@
           <button type="button" class="panel-action" title="Copy command: node 'C:\dev\scripts\trm-bot-runner.mjs'" data-copy-command="node 'C:\dev\scripts\trm-bot-runner.mjs'" onclick="copyCommand(this.dataset.copyCommand)">Copy triage command 📋</button>
         </div>
       </div>
-      <div style="max-height: 480px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: 3px; margin-top: 8px;">
+      <div style="max-height: 480px; overflow: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border-subtle); border-radius: 3px; margin-top: 8px;">
         <table class="table-clean" style="margin-top: 0;">
           <thead style="position: sticky; top: 0; background: var(--bg-surface); z-index: 2;">
             <tr>
@@ -815,7 +821,7 @@
     </div>
 
     <!-- TRM Process Architecture Diagram (Cathryn Lavery diagram-design Standard) -->
-    <div class="panel" style="background: #14100d; border-color: rgba(196, 80, 26, 0.3);">
+    <div class="panel" style="background: var(--bg-surface); border-color: rgba(196, 80, 26, 0.3);">
       <div class="section-label">Pipeline Architecture Diagram</div>
       <div class="panel-header">
         <div>
@@ -1761,7 +1767,7 @@ flowchart TD
         <button type="button" class="panel-action" onclick="loadStorageAnalytics()">Refresh ⟳</button>
       </div>
       
-      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 1rem;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 0.75rem; margin-bottom: 1rem;">
         <div style="background: rgba(44, 36, 32, 0.6); padding: 0.6rem; border: 1px solid rgba(196, 80, 26, 0.2);">
           <div style="font-size: 0.7rem; color: var(--ash); text-transform: uppercase;">Total Space Freed</div>
           <div id="storageTotalFreed" style="font-size: 1.15rem; font-weight: 700; color: #5eead4; font-family: monospace;">--</div>
@@ -2081,7 +2087,7 @@ flowchart TD
     </div>
 
     <!-- Two-Column Panels -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
       <!-- VFS Tier Benchmark Card -->
       <div class="panel">
         <div class="section-label">VFS Tier Resolution Benchmark</div>
@@ -2212,7 +2218,7 @@ flowchart TD
       </div>
     </div>
 
-    <div class="skills-grid" id="skillsGridContainer" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1.5rem;">
+    <div class="skills-grid" id="skillsGridContainer" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 1.5rem;">
       <!-- Skill cards injected via JavaScript -->
     </div>
   </section>
