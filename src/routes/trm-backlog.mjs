@@ -174,7 +174,9 @@ export async function buildTrmBacklogCards(inboxBase = trmInboxDir()) {
   const cardsMap = new Map();
 
   if (existsSync(ledgerPath)) {
-    const raw = await fsPromises.readFile(ledgerPath, 'utf8');
+    // Read the ledger synchronously. An async read keeps a handle open across event-loop turns, and on
+    // Windows a write in this process that replaces ledger.jsonl (rename) fails with EPERM while it is open.
+    const raw = readFileSync(ledgerPath, 'utf8');
     let start = 0;
     let end = 0;
     while ((end = raw.indexOf('\n', start)) !== -1) {
